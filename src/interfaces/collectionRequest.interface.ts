@@ -120,7 +120,7 @@ export interface ICollectionRequest {
 
   pickup: IPickupInformation;
   schedule: IScheduleInformation;
-  collection: ICollectionInformation;
+  collectionDetails: ICollectionInformation;
   pricing: IPricingInformation;
 
   status: RequestStatus;
