@@ -62,6 +62,18 @@ export const auth = betterAuth({
   },
 
   // =====================================
+  // Google OAuth Authentication
+  // =====================================
+
+  socialProviders: {
+    google: {
+      clientId: config.googleClientId,
+
+      clientSecret: config.googleClientSecret,
+    },
+  },
+
+  // =====================================
   // Additional User Fields
   // =====================================
 

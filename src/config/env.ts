@@ -13,6 +13,10 @@ interface EnvironmentConfig {
   // Better Auth
   betterAuthSecret: string;
   betterAuthUrl: string;
+
+  // Google OAuth
+  googleClientId: string;
+  googleClientSecret: string;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -29,7 +33,11 @@ const getRequiredEnv = (key: string): string => {
 
 const port = Number(process.env.PORT ?? 5000);
 
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
+if (
+  !Number.isInteger(port) ||
+  port < 1 ||
+  port > 65535
+) {
   throw new Error("Invalid PORT environment variable");
 }
 
@@ -47,9 +55,22 @@ const config: EnvironmentConfig = {
   dbName: getRequiredEnv("DB_NAME"),
 
   // Better Auth
-  betterAuthSecret: getRequiredEnv("BETTER_AUTH_SECRET"),
+  betterAuthSecret: getRequiredEnv(
+    "BETTER_AUTH_SECRET"
+  ),
 
-  betterAuthUrl: getRequiredEnv("BETTER_AUTH_URL"),
+  betterAuthUrl: getRequiredEnv(
+    "BETTER_AUTH_URL"
+  ),
+
+  // Google OAuth
+  googleClientId: getRequiredEnv(
+    "GOOGLE_CLIENT_ID"
+  ),
+
+  googleClientSecret: getRequiredEnv(
+    "GOOGLE_CLIENT_SECRET"
+  ),
 };
 
 export default config;
