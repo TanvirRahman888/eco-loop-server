@@ -6,7 +6,11 @@ import helmet from "helmet";
 import morgan from "morgan";
 import cookieParser from "cookie-parser";
 
+import { toNodeHandler } from "better-auth/node";
+
 import config from "./config/env.js";
+import { auth } from "./lib/auth.js";
+
 import router from "./routes/index.js";
 
 import notFound from "./middlewares/notFound.js";
@@ -14,10 +18,16 @@ import errorHandler from "./middlewares/errorHandler.js";
 
 const app: Application = express();
 
-// Security middleware
+// =====================================
+// Security Middleware
+// =====================================
+
 app.use(helmet());
 
-// CORS configuration
+// =====================================
+// CORS Configuration
+// =====================================
+
 app.use(
   cors({
     origin: config.clientUrl,
@@ -40,7 +50,10 @@ app.use(
   })
 );
 
-// Request logging
+// =====================================
+// Request Logging
+// =====================================
+
 app.use(
   morgan(
     config.nodeEnv === "development"
@@ -49,9 +62,20 @@ app.use(
   )
 );
 
-// Better Auth routes will be registered here later.
+// =====================================
+// Better Auth Routes
+// =====================================
 
-// Body parsers
+// Must be registered before body parsers
+app.all(
+  "/api/auth/*splat",
+  toNodeHandler(auth)
+);
+
+// =====================================
+// Body Parsers
+// =====================================
+
 app.use(express.json({ limit: "1mb" }));
 
 app.use(
@@ -61,11 +85,17 @@ app.use(
   })
 );
 
-// Cookie parser
+// =====================================
+// Cookie Parser
+// =====================================
+
 app.use(cookieParser());
 
-// Root route
-app.get("/", (req, res) => {
+// =====================================
+// Root Route
+// =====================================
+
+app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
     message: "Welcome to EcoCycle API",
@@ -73,13 +103,22 @@ app.get("/", (req, res) => {
   });
 });
 
-// API routes
+// =====================================
+// Application API Routes
+// =====================================
+
 app.use("/api", router);
 
-// Not found middleware
+// =====================================
+// Not Found Middleware
+// =====================================
+
 app.use(notFound);
 
-// Global error handler
+// =====================================
+// Global Error Handler
+// =====================================
+
 app.use(errorHandler);
 
 export default app;
