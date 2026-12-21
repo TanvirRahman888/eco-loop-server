@@ -11,7 +11,8 @@
     "db:check": "tsx src/scripts/checkModels.ts",
     "db:integration": "tsx src/scripts/checkDatabase.ts",
     "auth:migrate": "tsx src/scripts/migrateAuthUsers.ts",
-    "auth:jwt-check": "tsx src/scripts/checkJwt.ts"
+    "auth:jwt-check": "tsx src/scripts/checkJwt.ts",
+    "auth:init-admin": "tsx src/scripts/initAdmin.ts"
   },
   "keywords": [],
   "type": "module",
