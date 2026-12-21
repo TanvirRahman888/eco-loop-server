@@ -37,15 +37,11 @@ const checkModels = async (): Promise<void> => {
       name: "Plastic Waste",
       slug: "plastic-waste",
 
-      description:
-        "Recyclable household plastic materials.",
+      description: "Recyclable household plastic materials.",
 
       image: "https://example.com/plastic.jpg",
 
-      examples: [
-        "Plastic bottles",
-        "Plastic containers",
-      ],
+      examples: ["Plastic bottles", "Plastic containers"],
 
       pricePerKg: 15,
 
@@ -65,13 +61,19 @@ const checkModels = async (): Promise<void> => {
       createdBy: "test-admin",
     });
 
-    const categoryError =
-      invalidCategory.validateSync();
+    const categoryError = await invalidCategory
+      .validate()
+      .then(() => null)
+      .catch((error: unknown) => {
+        if (error instanceof mongoose.Error.ValidationError) {
+          return error;
+        }
+
+        throw error;
+      });
 
     if (!categoryError?.errors.pricePerKg) {
-      throw new Error(
-        "Negative category price was not rejected"
-      );
+      throw new Error("Negative category price was not rejected");
     }
 
     console.log("✓ Negative category price rejected");
@@ -86,8 +88,7 @@ const checkModels = async (): Promise<void> => {
       name: "Dhanmondi",
       city: "Dhaka",
 
-      description:
-        "Residential waste collection service.",
+      description: "Residential waste collection service.",
 
       createdBy: "test-admin",
     });
@@ -97,9 +98,7 @@ const checkModels = async (): Promise<void> => {
     console.log("✓ Valid service area accepted");
 
     if (validArea.isActive !== true) {
-      throw new Error(
-        "Service area default status is incorrect"
-      );
+      throw new Error("Service area default status is incorrect");
     }
 
     console.log("✓ Service area active by default");
@@ -110,12 +109,19 @@ const checkModels = async (): Promise<void> => {
       createdBy: "test-admin",
     });
 
-    const areaError = invalidArea.validateSync();
+    const areaError = await invalidArea
+      .validate()
+      .then(() => null)
+      .catch((error: unknown) => {
+        if (error instanceof mongoose.Error.ValidationError) {
+          return error;
+        }
+
+        throw error;
+      });
 
     if (!areaError?.errors.city) {
-      throw new Error(
-        "Missing service area city was not rejected"
-      );
+      throw new Error("Missing service area city was not rejected");
     }
 
     console.log("✓ Missing city rejected");
@@ -133,12 +139,9 @@ const checkModels = async (): Promise<void> => {
 
       city: "Dhaka",
 
-      description:
-        "Temporary schema validation test.",
+      description: "Temporary schema validation test.",
 
-      acceptedCategories: [
-        validCategory._id,
-      ],
+      acceptedCategories: [validCategory._id],
 
       createdBy: "test-admin",
     });
@@ -148,9 +151,7 @@ const checkModels = async (): Promise<void> => {
     console.log("✓ Valid recycling center accepted");
 
     if (validCenter.isActive !== true) {
-      throw new Error(
-        "Recycling center default status is incorrect"
-      );
+      throw new Error("Recycling center default status is incorrect");
     }
 
     console.log("✓ Recycling center active by default");
@@ -161,13 +162,19 @@ const checkModels = async (): Promise<void> => {
       createdBy: "test-admin",
     });
 
-    const centerError =
-      invalidCenter.validateSync();
+    const centerError = await invalidCenter
+      .validate()
+      .then(() => null)
+      .catch((error: unknown) => {
+        if (error instanceof mongoose.Error.ValidationError) {
+          return error;
+        }
+
+        throw error;
+      });
 
     if (!centerError?.errors.address) {
-      throw new Error(
-        "Missing recycling center address was not rejected"
-      );
+      throw new Error("Missing recycling center address was not rejected");
     }
 
     console.log("✓ Missing address rejected");
@@ -178,38 +185,23 @@ const checkModels = async (): Promise<void> => {
 
     console.log("\nDatabase collections:\n");
 
-    const categoryIndexes =
-      await WasteCategory.collection.indexes();
+    const categoryIndexes = await WasteCategory.collection.indexes();
 
-    const areaIndexes =
-      await ServiceArea.collection.indexes();
+    const areaIndexes = await ServiceArea.collection.indexes();
 
-    const centerIndexes =
-      await RecyclingCenter.collection.indexes();
+    const centerIndexes = await RecyclingCenter.collection.indexes();
 
-    console.log(
-      `WasteCategory: ${WasteCategory.collection.name}`
-    );
+    console.log(`WasteCategory: ${WasteCategory.collection.name}`);
 
-    console.log(
-      `Indexes: ${categoryIndexes.length}\n`
-    );
+    console.log(`Indexes: ${categoryIndexes.length}\n`);
 
-    console.log(
-      `ServiceArea: ${ServiceArea.collection.name}`
-    );
+    console.log(`ServiceArea: ${ServiceArea.collection.name}`);
 
-    console.log(
-      `Indexes: ${areaIndexes.length}\n`
-    );
+    console.log(`Indexes: ${areaIndexes.length}\n`);
 
-    console.log(
-      `RecyclingCenter: ${RecyclingCenter.collection.name}`
-    );
+    console.log(`RecyclingCenter: ${RecyclingCenter.collection.name}`);
 
-    console.log(
-      `Indexes: ${centerIndexes.length}\n`
-    );
+    console.log(`Indexes: ${centerIndexes.length}\n`);
 
     console.log("All model checks passed!");
   } catch (error: unknown) {
