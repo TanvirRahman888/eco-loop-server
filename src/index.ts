@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import app from "./app.js";
 import config from "./config/env.js";
 import connectDB from "./config/db.js";
+import "./models/index.js";
 
 
 

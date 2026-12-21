@@ -1,0 +1,116 @@
+// Collection request statuses
+export const REQUEST_STATUS = {
+  REQUESTED: "REQUESTED",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+  SCHEDULED: "SCHEDULED",
+  COLLECTED: "COLLECTED",
+  AWAITING_PAYMENT: "AWAITING_PAYMENT",
+  PAID: "PAID",
+  COMPLETED: "COMPLETED",
+  CANCELLED: "CANCELLED",
+} as const;
+
+export type RequestStatus =
+  (typeof REQUEST_STATUS)[keyof typeof REQUEST_STATUS];
+
+export const REQUEST_STATUS_VALUES =
+  Object.values(REQUEST_STATUS);
+
+// Payment statuses
+export const PAYMENT_STATUS = {
+  UNPAID: "UNPAID",
+  PENDING: "PENDING",
+  PAID: "PAID",
+  FAILED: "FAILED",
+} as const;
+
+export type PaymentStatus =
+  (typeof PAYMENT_STATUS)[keyof typeof PAYMENT_STATUS];
+
+export const PAYMENT_STATUS_VALUES =
+  Object.values(PAYMENT_STATUS);
+
+// Recycling processing statuses
+export const PROCESSING_STATUS = {
+  PENDING: "PENDING",
+  PROCESSED: "PROCESSED",
+} as const;
+
+export type ProcessingStatus =
+  (typeof PROCESSING_STATUS)[keyof typeof PROCESSING_STATUS];
+
+export const PROCESSING_STATUS_VALUES =
+  Object.values(PROCESSING_STATUS);
+
+// Notification types
+export const NOTIFICATION_TYPE = {
+  NEW_REQUEST: "NEW_REQUEST",
+  REQUEST_APPROVED: "REQUEST_APPROVED",
+  REQUEST_REJECTED: "REQUEST_REJECTED",
+  OPERATOR_ASSIGNED: "OPERATOR_ASSIGNED",
+  PICKUP_SCHEDULED: "PICKUP_SCHEDULED",
+  WASTE_COLLECTED: "WASTE_COLLECTED",
+  PAYMENT_REQUIRED: "PAYMENT_REQUIRED",
+  PAYMENT_COMPLETED: "PAYMENT_COMPLETED",
+  PAYMENT_FAILED: "PAYMENT_FAILED",
+  RECYCLING_COMPLETED: "RECYCLING_COMPLETED",
+  REQUEST_COMPLETED: "REQUEST_COMPLETED",
+  REQUEST_CANCELLED: "REQUEST_CANCELLED",
+  GENERAL: "GENERAL",
+} as const;
+
+export type NotificationType =
+  (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
+
+export const NOTIFICATION_TYPE_VALUES =
+  Object.values(NOTIFICATION_TYPE);
+
+// Cancellable request statuses
+export const CANCELLABLE_REQUEST_STATUSES:
+  readonly RequestStatus[] = [
+    REQUEST_STATUS.REQUESTED,
+    REQUEST_STATUS.APPROVED,
+    REQUEST_STATUS.SCHEDULED,
+  ];
+
+// Valid request status transitions
+export const REQUEST_STATUS_TRANSITIONS: Readonly<
+  Record<RequestStatus, readonly RequestStatus[]>
+> = {
+  REQUESTED: [
+    REQUEST_STATUS.APPROVED,
+    REQUEST_STATUS.REJECTED,
+    REQUEST_STATUS.CANCELLED,
+  ],
+
+  APPROVED: [
+    REQUEST_STATUS.SCHEDULED,
+    REQUEST_STATUS.REJECTED,
+    REQUEST_STATUS.CANCELLED,
+  ],
+
+  SCHEDULED: [
+    REQUEST_STATUS.COLLECTED,
+    REQUEST_STATUS.REJECTED,
+    REQUEST_STATUS.CANCELLED,
+  ],
+
+  COLLECTED: [
+    REQUEST_STATUS.AWAITING_PAYMENT,
+  ],
+
+  AWAITING_PAYMENT: [
+    REQUEST_STATUS.PAID,
+  ],
+
+  PAID: [
+    REQUEST_STATUS.COMPLETED,
+  ],
+
+  COMPLETED: [],
+
+  REJECTED: [],
+
+  CANCELLED: [],
+};
