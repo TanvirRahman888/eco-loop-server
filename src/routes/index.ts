@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import mongoose from "mongoose";
 
@@ -19,6 +20,12 @@ import {
   activeRecyclingCenterRoutes,
   adminRecyclingCenterRoutes,
 } from "./recyclingCenter.routes.js";
+
+import {
+  customerCollectionRequestRoutes,
+  adminCollectionRequestRoutes,
+  operatorCollectionRequestRoutes,
+} from "./collectionRequest.routes.js";
 
 const router = Router();
 
@@ -115,6 +122,33 @@ router.use(
 router.use(
   "/admin/recycling-centers",
   adminRecyclingCenterRoutes
+);
+
+// =====================================
+// Customer Collection Request Routes
+// =====================================
+
+router.use(
+  "/collection-requests",
+  customerCollectionRequestRoutes
+);
+
+// =====================================
+// Admin Collection Request Routes
+// =====================================
+
+router.use(
+  "/admin/collection-requests",
+  adminCollectionRequestRoutes
+);
+
+// =====================================
+// Operator Collection Request Routes
+// =====================================
+
+router.use(
+  "/operator/collection-requests",
+  operatorCollectionRequestRoutes
 );
 
 // =====================================
