@@ -1,3 +1,4 @@
+
 import express from "express";
 import type { Application } from "express";
 
@@ -98,7 +99,7 @@ app.use(cookieParser());
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
-    message: "Welcome to EcoCycle API",
+    message: "Welcome to EcoLoop API",
     version: "1.0.0",
   });
 });

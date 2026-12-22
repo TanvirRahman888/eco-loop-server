@@ -1,33 +1,78 @@
+
 import { Router } from "express";
 import mongoose from "mongoose";
+
 import sendResponse from "../utils/sendResponse.js";
+
 import userRoutes from "./user.routes.js";
+
+import {
+  publicWasteCategoryRoutes,
+  adminWasteCategoryRoutes,
+} from "./wasteCategory.routes.js";
 
 const router = Router();
 
-router.get("/health", (req, res) => {
+// =====================================
+// API Health Check
+// =====================================
+
+router.get("/health", (_req, res) => {
   const isConnected =
     mongoose.connection.readyState === 1;
 
   return sendResponse(res, {
     statusCode: isConnected ? 200 : 503,
+
     success: isConnected,
+
     message: isConnected
-      ? "EcoCycle API is running successfully"
+      ? "EcoLoop API is running successfully"
       : "Database is unavailable",
 
     data: {
       server: "running",
+
       database: isConnected
         ? "connected"
         : "disconnected",
 
       uptime: Math.floor(process.uptime()),
+
       timestamp: new Date().toISOString(),
     },
   });
 });
 
-router.use("/users", userRoutes);
+// =====================================
+// User Routes
+// =====================================
+
+router.use(
+  "/users",
+  userRoutes
+);
+
+// =====================================
+// Public Waste Category Routes
+// =====================================
+
+router.use(
+  "/waste-categories",
+  publicWasteCategoryRoutes
+);
+
+// =====================================
+// Admin Waste Category Routes
+// =====================================
+
+router.use(
+  "/admin/waste-categories",
+  adminWasteCategoryRoutes
+);
+
+// =====================================
+// Export Main Router
+// =====================================
 
 export default router;
