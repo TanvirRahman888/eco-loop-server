@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import mongoose from "mongoose";
 
@@ -15,6 +14,11 @@ import {
   publicServiceAreaRoutes,
   adminServiceAreaRoutes,
 } from "./serviceArea.routes.js";
+
+import {
+  activeRecyclingCenterRoutes,
+  adminRecyclingCenterRoutes,
+} from "./recyclingCenter.routes.js";
 
 const router = Router();
 
@@ -92,6 +96,25 @@ router.use(
 router.use(
   "/admin/service-areas",
   adminServiceAreaRoutes
+);
+
+// =====================================
+// Active Recycling Center Routes
+// Admin and Operator
+// =====================================
+
+router.use(
+  "/recycling-centers",
+  activeRecyclingCenterRoutes
+);
+
+// =====================================
+// Admin Recycling Center Routes
+// =====================================
+
+router.use(
+  "/admin/recycling-centers",
+  adminRecyclingCenterRoutes
 );
 
 // =====================================
