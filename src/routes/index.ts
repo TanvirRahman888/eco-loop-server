@@ -11,6 +11,11 @@ import {
   adminWasteCategoryRoutes,
 } from "./wasteCategory.routes.js";
 
+import {
+  publicServiceAreaRoutes,
+  adminServiceAreaRoutes,
+} from "./serviceArea.routes.js";
+
 const router = Router();
 
 // =====================================
@@ -69,6 +74,24 @@ router.use(
 router.use(
   "/admin/waste-categories",
   adminWasteCategoryRoutes
+);
+
+// =====================================
+// Public Service Area Routes
+// =====================================
+
+router.use(
+  "/service-areas",
+  publicServiceAreaRoutes
+);
+
+// =====================================
+// Admin Service Area Routes
+// =====================================
+
+router.use(
+  "/admin/service-areas",
+  adminServiceAreaRoutes
 );
 
 // =====================================
