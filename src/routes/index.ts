@@ -30,7 +30,6 @@ import {
 import {
   customerPaymentRoutes,
   adminPaymentRoutes,
-  gatewayPaymentRoutes,
 } from "./payment.routes.js";
 
 const router = Router();
@@ -157,14 +156,7 @@ router.use(
   operatorCollectionRequestRoutes
 );
 
-// =====================================
-// Gateway Payment Callback Routes
-// =====================================
 
-router.use(
-  "/payments",
-  gatewayPaymentRoutes
-);
 
 // =====================================
 // Customer Payment Routes

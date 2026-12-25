@@ -51,12 +51,15 @@ class SSLCommerzError extends AppError {
   // =====================================
 
   public get canReleaseReservation(): boolean {
+    // Only confirmed pre-dispatch failures
+    // can currently release a reservation.
+    //
+    // Gateway rejection alone does not
+    // establish irreversible session closure.
+
     return (
       this.classification ===
-        SSL_COMMERZ_ERROR_CLASSIFICATION.NOT_DISPATCHED ||
-
-      this.classification ===
-        SSL_COMMERZ_ERROR_CLASSIFICATION.DEFINITIVE_REJECTION
+      SSL_COMMERZ_ERROR_CLASSIFICATION.NOT_DISPATCHED
     );
   }
 }

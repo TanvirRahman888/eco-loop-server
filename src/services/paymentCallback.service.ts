@@ -1,10 +1,6 @@
-
 import mongoose from "mongoose";
 
-import type {
-  ClientSession,
-  HydratedDocument,
-} from "mongoose";
+import type { ClientSession, HydratedDocument } from "mongoose";
 
 import Payment from "../models/Payment.js";
 
@@ -25,42 +21,26 @@ import {
   PAYMENT_FAILURE_REASON,
 } from "../constants/payment.js";
 
-import type {
-  IPayment,
-} from "../interfaces/payment.interface.js";
+import type { IPayment } from "../interfaces/payment.interface.js";
 
-import type {
-  ICollectionRequest,
-} from "../interfaces/collectionRequest.interface.js";
+import type { ICollectionRequest } from "../interfaces/collectionRequest.interface.js";
 
-import type {
-  ISSLCommerzValidationResult,
-} from "../interfaces/sslcommerz.interface.js";
+import type { ISSLCommerzValidationResult } from "../interfaces/sslcommerz.interface.js";
 
 import type {
   PaymentCallbackSource,
   IPaymentCallbackResult,
 } from "../interfaces/paymentVerification.interface.js";
 
-import type {
-  SSLCommerzCallbackInput,
-} from "../validations/sslcommerz.validation.js";
+import type { SSLCommerzCallbackInput } from "../validations/sslcommerz.validation.js";
 
-import {
-  SSLCommerzService,
-} from "./sslcommerz.service.js";
+import { SSLCommerzService } from "./sslcommerz.service.js";
 
-import {
-  CollectionFee,
-} from "../utils/collectionFee.js";
+import { CollectionFee } from "../utils/collectionFee.js";
 
-import {
-  isSuccessfulGatewayStatus,
-} from "../utils/normalizeSSLCommerzTransaction.js";
+import { isSuccessfulGatewayStatus } from "../utils/normalizeSSLCommerzTransaction.js";
 
-import {
-  verifyPaymentTransaction,
-} from "../utils/verifyPaymentTransaction.js";
+import { verifyPaymentTransaction } from "../utils/verifyPaymentTransaction.js";
 
 import AppError from "../utils/AppError.js";
 
@@ -68,39 +48,38 @@ import AppError from "../utils/AppError.js";
 // Payment Document Type
 // =====================================
 
-type PaymentDocument =
-  HydratedDocument<IPayment>;
+type PaymentDocument = HydratedDocument<IPayment>;
 
 // =====================================
 // Collection Request Document Type
 // =====================================
 
-type CollectionRequestDocument =
-  HydratedDocument<ICollectionRequest>;
+type CollectionRequestDocument = HydratedDocument<ICollectionRequest>;
 
 // =====================================
 // Confirmed Terminal Failure Type
 // =====================================
 
-type TerminalPaymentFailure =
-  | "FAILED"
-  | "CANCELLED";
+type TerminalPaymentFailure = "FAILED" | "CANCELLED";
 
 // =====================================
 // Gateway Terminal Failure Policy
 // =====================================
 
-// Keep disabled until the gateway's
-// transaction-level terminal statuses
-// are independently confirmed.
+// Intentionally disabled.
 //
-// A failed checkout attempt does not
-// necessarily mean the payment session
-// can no longer accept payment.
+// An unsuccessful transaction does not
+// independently establish that the entire
+// gateway session is permanently closed.
+//
+// Never release a reservation based only
+// on a callback, timeout, missing transaction
+// or unsuccessful transaction status.
 
-const CONFIRMED_TERMINAL_FAILURE_STATUSES:
-  ReadonlyMap<string, TerminalPaymentFailure> =
-    new Map<string, TerminalPaymentFailure>();
+const CONFIRMED_TERMINAL_FAILURE_STATUSES: ReadonlyMap<
+  string,
+  TerminalPaymentFailure
+> = new Map<string, TerminalPaymentFailure>();
 
 // =====================================
 // Build Public Callback Result
@@ -109,23 +88,18 @@ const CONFIRMED_TERMINAL_FAILURE_STATUSES:
 const buildCallbackResult = (
   payment: PaymentDocument,
 
-  alreadyProcessed: boolean
+  alreadyProcessed: boolean,
 ): IPaymentCallbackResult => {
   return {
-    paymentId:
-      payment._id.toString(),
+    paymentId: payment._id.toString(),
 
-    requestId:
-      payment.requestId.toString(),
+    requestId: payment.requestId.toString(),
 
-    transactionId:
-      payment.transactionId,
+    transactionId: payment.transactionId,
 
-    status:
-      payment.status,
+    status: payment.status,
 
-    isVerified:
-      payment.isVerified,
+    isVerified: payment.isVerified,
 
     alreadyProcessed,
   };
@@ -138,27 +112,22 @@ const buildCallbackResult = (
 const findPaymentByTransactionId = async (
   transactionId: string,
 
-  session?: ClientSession
+  session?: ClientSession,
 ): Promise<PaymentDocument> => {
   const query = Payment.findOne({
     transactionId,
 
-    gateway:
-      PAYMENT_GATEWAY.SSLCOMMERZ,
+    gateway: PAYMENT_GATEWAY.SSLCOMMERZ,
   });
 
   if (session) {
     query.session(session);
   }
 
-  const payment =
-    await query.exec();
+  const payment = await query.exec();
 
   if (!payment) {
-    throw new AppError(
-      404,
-      "Payment transaction not found"
-    );
+    throw new AppError(404, "Payment transaction not found");
   }
 
   return payment;
@@ -171,25 +140,18 @@ const findPaymentByTransactionId = async (
 const findAssociatedRequest = async (
   payment: PaymentDocument,
 
-  session: ClientSession
+  session: ClientSession,
 ): Promise<CollectionRequestDocument> => {
-  const request =
-    await CollectionRequest.findOne({
-      _id:
-        payment.requestId,
+  const request = await CollectionRequest.findOne({
+    _id: payment.requestId,
 
-      customerId:
-        payment.customerId,
+    customerId: payment.customerId,
 
-      requestNumber:
-        payment.requestNumber,
-    }).session(session);
+    requestNumber: payment.requestNumber,
+  }).session(session);
 
   if (!request) {
-    throw new AppError(
-      409,
-      "Payment collection request is inconsistent"
-    );
+    throw new AppError(409, "Payment collection request is inconsistent");
   }
 
   return request;
@@ -202,44 +164,33 @@ const findAssociatedRequest = async (
 const verifyRequestFee = (
   payment: PaymentDocument,
 
-  request: CollectionRequestDocument
+  request: CollectionRequestDocument,
 ): void => {
   if (
-    request.pricing.currency !==
-      PAYMENT_CURRENCY.BDT ||
-
-    request.pricing.currency !==
-      payment.currency ||
-
+    request.pricing.currency !== PAYMENT_CURRENCY.BDT ||
+    request.pricing.currency !== payment.currency ||
     request.pricing.finalFee === null
   ) {
     throw new AppError(
       409,
-      "Collection request payment information is inconsistent"
+      "Collection request payment information is inconsistent",
     );
   }
 
   let requestAmountInMinorUnits: number;
 
   try {
-    requestAmountInMinorUnits =
-      CollectionFee.toMinorUnits(
-        request.pricing.finalFee
-      );
-  } catch {
-    throw new AppError(
-      409,
-      "Collection request has an invalid final fee"
+    requestAmountInMinorUnits = CollectionFee.toMinorUnits(
+      request.pricing.finalFee,
     );
+  } catch {
+    throw new AppError(409, "Collection request has an invalid final fee");
   }
 
-  if (
-    requestAmountInMinorUnits !==
-      payment.amountInMinorUnits
-  ) {
+  if (requestAmountInMinorUnits !== payment.amountInMinorUnits) {
     throw new AppError(
       409,
-      "Collection request final fee does not match payment amount"
+      "Collection request final fee does not match payment amount",
     );
   }
 };
@@ -251,56 +202,37 @@ const verifyRequestFee = (
 const verifyPendingReservation = (
   payment: PaymentDocument,
 
-  request: CollectionRequestDocument
+  request: CollectionRequestDocument,
 ): void => {
   if (
-    payment.status !==
-      PAYMENT_ATTEMPT_STATUS.PENDING ||
-
+    payment.status !== PAYMENT_ATTEMPT_STATUS.PENDING ||
     payment.isVerified ||
-
     payment.verifiedAt !== null ||
-
     payment.paidAt !== null ||
-
     payment.failedAt !== null ||
-
     payment.cancelledAt !== null
   ) {
-    throw new AppError(
-      409,
-      "Payment attempt is not in a valid pending state"
-    );
+    throw new AppError(409, "Payment attempt is not in a valid pending state");
   }
 
   if (
-    request.status !==
-      REQUEST_STATUS.AWAITING_PAYMENT ||
-
-    request.paymentStatus !==
-      PAYMENT_STATUS.PENDING
+    request.status !== REQUEST_STATUS.AWAITING_PAYMENT ||
+    request.paymentStatus !== PAYMENT_STATUS.PENDING
   ) {
     throw new AppError(
       409,
-      "Collection request is not awaiting the pending payment"
+      "Collection request is not awaiting the pending payment",
     );
   }
 
   if (
     !request.collectionDetails.collectedAt ||
-
     request.pricing.totalActualWeight === null
   ) {
-    throw new AppError(
-      409,
-      "Waste collection has not been confirmed"
-    );
+    throw new AppError(409, "Waste collection has not been confirmed");
   }
 
-  verifyRequestFee(
-    payment,
-    request
-  );
+  verifyRequestFee(payment, request);
 };
 
 // =====================================
@@ -310,54 +242,30 @@ const verifyPendingReservation = (
 const verifyAlreadyPaidPayment = (
   payment: PaymentDocument,
 
-  request: CollectionRequestDocument
+  request: CollectionRequestDocument,
 ): void => {
   if (
-    payment.status !==
-      PAYMENT_ATTEMPT_STATUS.PAID ||
-
+    payment.status !== PAYMENT_ATTEMPT_STATUS.PAID ||
     !payment.isVerified ||
-
     !payment.sslValidationId ||
-
     !payment.verifiedAt ||
-
     !payment.paidAt ||
-
     payment.failedAt !== null ||
-
     payment.cancelledAt !== null ||
-
     payment.failureReason
   ) {
-    throw new AppError(
-      409,
-      "Existing successful payment is inconsistent"
-    );
+    throw new AppError(409, "Existing successful payment is inconsistent");
   }
 
   if (
-    request.paymentStatus !==
-      PAYMENT_STATUS.PAID ||
-
-    (
-      request.status !==
-        REQUEST_STATUS.PAID &&
-
-      request.status !==
-        REQUEST_STATUS.COMPLETED
-    )
+    request.paymentStatus !== PAYMENT_STATUS.PAID ||
+    (request.status !== REQUEST_STATUS.PAID &&
+      request.status !== REQUEST_STATUS.COMPLETED)
   ) {
-    throw new AppError(
-      409,
-      "Existing paid collection request is inconsistent"
-    );
+    throw new AppError(409, "Existing paid collection request is inconsistent");
   }
 
-  verifyRequestFee(
-    payment,
-    request
-  );
+  verifyRequestFee(payment, request);
 };
 
 // =====================================
@@ -365,35 +273,23 @@ const verifyAlreadyPaidPayment = (
 // =====================================
 
 const getAlreadyPaidResult = async (
-  transactionId: string
+  transactionId: string,
 ): Promise<IPaymentCallbackResult> => {
-  const session =
-    await mongoose.startSession();
+  const session = await mongoose.startSession();
 
   try {
     return await session.withTransaction(
       async () => {
-        const payment =
-          await findPaymentByTransactionId(
-            transactionId,
-            session
-          );
-
-        const request =
-          await findAssociatedRequest(
-            payment,
-            session
-          );
-
-        verifyAlreadyPaidPayment(
-          payment,
-          request
+        const payment = await findPaymentByTransactionId(
+          transactionId,
+          session,
         );
 
-        return buildCallbackResult(
-          payment,
-          true
-        );
+        const request = await findAssociatedRequest(payment, session);
+
+        verifyAlreadyPaidPayment(payment, request);
+
+        return buildCallbackResult(payment, true);
       },
 
       {
@@ -406,7 +302,7 @@ const getAlreadyPaidResult = async (
         },
 
         readPreference: "primary",
-      }
+      },
     );
   } finally {
     await session.endSession();
@@ -417,90 +313,71 @@ const getAlreadyPaidResult = async (
 // Create Payment Completed Notification
 // =====================================
 
-const createPaymentCompletedNotification =
-  async (
-    payment: PaymentDocument,
+const createPaymentCompletedNotification = async (
+  payment: PaymentDocument,
 
-    session: ClientSession
-  ): Promise<void> => {
-    const notification =
-      new Notification({
-        userId:
-          payment.customerId,
+  session: ClientSession,
+): Promise<void> => {
+  const notification = new Notification({
+    userId: payment.customerId,
 
-        type:
-          NOTIFICATION_TYPE.PAYMENT_COMPLETED,
+    type: NOTIFICATION_TYPE.PAYMENT_COMPLETED,
 
-        title:
-          "Payment completed",
+    title: "Payment completed",
 
-        message:
-          `Your payment of BDT ${payment.amount.toFixed(2)} for collection request ${payment.requestNumber} has been verified successfully.`,
+    message: `Your payment of BDT ${payment.amount.toFixed(2)} for collection request ${payment.requestNumber} has been verified successfully.`,
 
-        requestId:
-          payment.requestId,
+    requestId: payment.requestId,
 
-        link:
-          `/dashboard/customer/requests/${payment.requestId.toString()}`,
+    link: `/dashboard/customer/requests/${payment.requestId.toString()}`,
 
-        isRead: false,
+    isRead: false,
 
-        readAt: null,
-      });
+    readAt: null,
+  });
 
-    await notification.save({
-      session,
-    });
-  };
+  await notification.save({
+    session,
+  });
+};
 
 // =====================================
 // Create Payment Failed Notification
 // =====================================
 
-const createPaymentFailedNotification =
-  async (
-    payment: PaymentDocument,
+const createPaymentFailedNotification = async (
+  payment: PaymentDocument,
 
-    outcome: TerminalPaymentFailure,
+  outcome: TerminalPaymentFailure,
 
-    session: ClientSession
-  ): Promise<void> => {
-    const isCancelled =
-      outcome === "CANCELLED";
+  session: ClientSession,
+): Promise<void> => {
+  const isCancelled = outcome === "CANCELLED";
 
-    const notification =
-      new Notification({
-        userId:
-          payment.customerId,
+  const notification = new Notification({
+    userId: payment.customerId,
 
-        type:
-          NOTIFICATION_TYPE.PAYMENT_FAILED,
+    type: NOTIFICATION_TYPE.PAYMENT_FAILED,
 
-        title:
-          isCancelled
-            ? "Payment cancelled"
-            : "Payment failed",
+    title: isCancelled ? "Payment cancelled" : "Payment failed",
 
-        message:
-          isCancelled
-            ? `Your payment for collection request ${payment.requestNumber} was cancelled. You may initiate another payment.`
-            : `Your payment for collection request ${payment.requestNumber} was unsuccessful. You may try again.`,
+    message: isCancelled
+      ? `Your payment for collection request ${payment.requestNumber} was cancelled. You may initiate another payment.`
+      : `Your payment for collection request ${payment.requestNumber} was unsuccessful. You may try again.`,
 
-        requestId:
-          payment.requestId,
+    requestId: payment.requestId,
 
-        link:
-          `/dashboard/customer/requests/${payment.requestId.toString()}`,
+    link: `/dashboard/customer/requests/${payment.requestId.toString()}`,
 
-        isRead: false,
+    isRead: false,
 
-        readAt: null,
-      });
+    readAt: null,
+  });
 
-    await notification.save({
-      session,
-    });
-  };
+  await notification.save({
+    session,
+  });
+};
 
 // =====================================
 // Atomically Process Successful Payment
@@ -509,79 +386,55 @@ const createPaymentFailedNotification =
 const processVerifiedPayment = async (
   transactionId: string,
 
-  gatewayTransaction:
-    ISSLCommerzValidationResult,
+  gatewayTransaction: ISSLCommerzValidationResult,
 
-  expectedValidationId: string
+  expectedValidationId: string,
 ): Promise<IPaymentCallbackResult> => {
-  const session =
-    await mongoose.startSession();
+  const session = await mongoose.startSession();
 
   try {
     return await session.withTransaction(
       async () => {
         // Reload payment inside transaction.
 
-        const payment =
-          await findPaymentByTransactionId(
-            transactionId,
-            session
-          );
+        const payment = await findPaymentByTransactionId(
+          transactionId,
+          session,
+        );
 
         // Independently retrieved gateway
         // information must match the current
         // stored payment.
 
-        const verification =
-          verifyPaymentTransaction(
-            payment,
-            gatewayTransaction,
-            expectedValidationId
-          );
+        const verification = verifyPaymentTransaction(
+          payment,
+          gatewayTransaction,
+          expectedValidationId,
+        );
 
         if (!verification.success) {
-          throw new AppError(
-            409,
-            verification.message
-          );
+          throw new AppError(409, verification.message);
         }
 
-        const verifiedTransaction =
-          verification.transaction;
+        const verifiedTransaction = verification.transaction;
 
-        const request =
-          await findAssociatedRequest(
-            payment,
-            session
-          );
+        const request = await findAssociatedRequest(payment, session);
 
         // =====================================
         // Handle Concurrent or Duplicate Success
         // =====================================
 
-        if (
-          payment.status ===
-          PAYMENT_ATTEMPT_STATUS.PAID
-        ) {
-          verifyAlreadyPaidPayment(
-            payment,
-            request
-          );
+        if (payment.status === PAYMENT_ATTEMPT_STATUS.PAID) {
+          verifyAlreadyPaidPayment(payment, request);
 
-          return buildCallbackResult(
-            payment,
-            true
-          );
+          return buildCallbackResult(payment, true);
         }
 
         // =====================================
         // Verify Current Reservation
         // =====================================
 
-        verifyPendingReservation(
-          payment,
-          request
-        );
+        verifyPendingReservation(payment, request);
 
         // =====================================
         // Update Payment Document
@@ -589,8 +442,7 @@ const processVerifiedPayment = async (
 
         const now = new Date();
 
-        payment.status =
-          PAYMENT_ATTEMPT_STATUS.PAID;
+        payment.status = PAYMENT_ATTEMPT_STATUS.PAID;
 
         payment.isVerified = true;
 
@@ -598,23 +450,17 @@ const processVerifiedPayment = async (
 
         payment.paidAt = now;
 
-        payment.sslValidationId =
-          verifiedTransaction.validationId;
+        payment.sslValidationId = verifiedTransaction.validationId;
 
-        payment.sslBankTransactionId =
-          verifiedTransaction.bankTransactionId;
+        payment.sslBankTransactionId = verifiedTransaction.bankTransactionId;
 
-        payment.paymentMethod =
-          verifiedTransaction.paymentMethod;
+        payment.paymentMethod = verifiedTransaction.paymentMethod;
 
-        payment.gatewayStatus =
-          verifiedTransaction.gatewayStatus;
+        payment.gatewayStatus = verifiedTransaction.gatewayStatus;
 
-        payment.riskLevel =
-          verifiedTransaction.riskLevel;
+        payment.riskLevel = verifiedTransaction.riskLevel;
 
-        payment.riskTitle =
-          verifiedTransaction.riskTitle;
+        payment.riskTitle = verifiedTransaction.riskTitle;
 
         payment.failedAt = null;
 
@@ -633,73 +479,59 @@ const processVerifiedPayment = async (
         // Update Collection Request
         // =====================================
 
-        const updateResult =
-          await CollectionRequest.updateOne(
-            {
-              _id:
-                request._id,
+        const updateResult = await CollectionRequest.updateOne(
+          {
+            _id: request._id,
 
-              customerId:
-                payment.customerId,
+            customerId: payment.customerId,
 
-              requestNumber:
-                payment.requestNumber,
+            requestNumber: payment.requestNumber,
 
-              status:
-                REQUEST_STATUS.AWAITING_PAYMENT,
+            status: REQUEST_STATUS.AWAITING_PAYMENT,
 
-              paymentStatus:
-                PAYMENT_STATUS.PENDING,
+            paymentStatus: PAYMENT_STATUS.PENDING,
 
-              "pricing.finalFee":
-                request.pricing.finalFee,
+            "pricing.finalFee": request.pricing.finalFee,
 
-              "pricing.currency":
-                payment.currency,
+            "pricing.currency": payment.currency,
 
-              updatedAt:
-                request.updatedAt,
+            updatedAt: request.updatedAt,
+          },
+
+          {
+            $set: {
+              status: REQUEST_STATUS.PAID,
+
+              paymentStatus: PAYMENT_STATUS.PAID,
             },
 
-            {
-              $set: {
-                status:
-                  REQUEST_STATUS.PAID,
+            $push: {
+              statusHistory: {
+                status: REQUEST_STATUS.PAID,
 
-                paymentStatus:
-                  PAYMENT_STATUS.PAID,
-              },
+                changedBy: null,
 
-              $push: {
-                statusHistory: {
-                  status:
-                    REQUEST_STATUS.PAID,
+                note: "Payment verified successfully through SSLCOMMERZ",
 
-                  changedBy: null,
-
-                  note:
-                    "Payment verified successfully through SSLCOMMERZ",
-
-                  changedAt: now,
-                },
+                changedAt: now,
               },
             },
+          },
 
-            {
-              session,
+          {
+            session,
 
-              runValidators: true,
-            }
-          );
+            runValidators: true,
+          },
+        );
 
         if (
           updateResult.matchedCount !== 1 ||
-
           updateResult.modifiedCount !== 1
         ) {
           throw new AppError(
             409,
-            "Collection request changed during payment verification"
+            "Collection request changed during payment verification",
           );
         }
 
@@ -707,18 +539,12 @@ const processVerifiedPayment = async (
         // Create Customer Notification
         // =====================================
 
-        await createPaymentCompletedNotification(
-          payment,
-          session
-        );
+        await createPaymentCompletedNotification(payment, session);
 
         // All three operations must commit
         // successfully.
 
-        return buildCallbackResult(
-          payment,
-          false
-        );
+        return buildCallbackResult(payment, false);
       },
 
       {
@@ -731,7 +557,7 @@ const processVerifiedPayment = async (
         },
 
         readPreference: "primary",
-      }
+      },
     );
   } finally {
     await session.endSession();
@@ -745,21 +571,13 @@ const processVerifiedPayment = async (
 const classifyTerminalFailure = (
   payment: PaymentDocument,
 
-  gatewayTransaction:
-    ISSLCommerzValidationResult
+  gatewayTransaction: ISSLCommerzValidationResult,
 ): TerminalPaymentFailure | null => {
   if (
-    payment.gateway !==
-      PAYMENT_GATEWAY.SSLCOMMERZ ||
-
-    gatewayTransaction.transactionId !==
-      payment.transactionId ||
-
-    gatewayTransaction.currency !==
-      payment.currency ||
-
-    gatewayTransaction.amountInMinorUnits !==
-      payment.amountInMinorUnits
+    payment.gateway !== PAYMENT_GATEWAY.SSLCOMMERZ ||
+    gatewayTransaction.transactionId !== payment.transactionId ||
+    gatewayTransaction.currency !== payment.currency ||
+    gatewayTransaction.amountInMinorUnits !== payment.amountInMinorUnits
   ) {
     return null;
   }
@@ -768,9 +586,8 @@ const classifyTerminalFailure = (
   // authorized to release a reservation.
 
   return (
-    CONFIRMED_TERMINAL_FAILURE_STATUSES.get(
-      gatewayTransaction.gatewayStatus
-    ) ?? null
+    CONFIRMED_TERMINAL_FAILURE_STATUSES.get(gatewayTransaction.gatewayStatus) ??
+    null
   );
 };
 
@@ -781,76 +598,44 @@ const classifyTerminalFailure = (
 const processTerminalFailure = async (
   transactionId: string,
 
-  gatewayTransaction:
-    ISSLCommerzValidationResult
+  gatewayTransaction: ISSLCommerzValidationResult,
 ): Promise<IPaymentCallbackResult> => {
-  const session =
-    await mongoose.startSession();
+  const session = await mongoose.startSession();
 
   try {
     return await session.withTransaction(
       async () => {
-        const payment =
-          await findPaymentByTransactionId(
-            transactionId,
-            session
-          );
+        const payment = await findPaymentByTransactionId(
+          transactionId,
+          session,
+        );
 
-        const request =
-          await findAssociatedRequest(
-            payment,
-            session
-          );
+        const request = await findAssociatedRequest(payment, session);
 
         // Never downgrade successful payment.
 
-        if (
-          payment.status ===
-          PAYMENT_ATTEMPT_STATUS.PAID
-        ) {
-          verifyAlreadyPaidPayment(
-            payment,
-            request
-          );
+        if (payment.status === PAYMENT_ATTEMPT_STATUS.PAID) {
+          verifyAlreadyPaidPayment(payment, request);
 
-          return buildCallbackResult(
-            payment,
-            true
-          );
+          return buildCallbackResult(payment, true);
         }
 
         // Verify failure classification again
         // using the latest stored payment.
 
-        const outcome =
-          classifyTerminalFailure(
-            payment,
-            gatewayTransaction
-          );
+        const outcome = classifyTerminalFailure(payment, gatewayTransaction);
 
         if (!outcome) {
-          throw new AppError(
-            409,
-            "Payment failure cannot be confirmed safely"
-          );
+          throw new AppError(409, "Payment failure cannot be confirmed safely");
         }
 
         // Repeated terminal callback.
 
-        if (
-          payment.status ===
-          PAYMENT_ATTEMPT_STATUS.FAILED
-        ) {
-          return buildCallbackResult(
-            payment,
-            true
-          );
+        if (payment.status === PAYMENT_ATTEMPT_STATUS.FAILED) {
+          return buildCallbackResult(payment, true);
         }
 
-        verifyPendingReservation(
-          payment,
-          request
-        );
+        verifyPendingReservation(payment, request);
 
         const now = new Date();
 
@@ -858,8 +643,7 @@ const processTerminalFailure = async (
         // Update Payment Failure Information
         // =====================================
 
-        payment.status =
-          PAYMENT_ATTEMPT_STATUS.FAILED;
+        payment.status = PAYMENT_ATTEMPT_STATUS.FAILED;
 
         payment.isVerified = false;
 
@@ -869,18 +653,14 @@ const processTerminalFailure = async (
 
         payment.failedAt = now;
 
-        payment.cancelledAt =
-          outcome === "CANCELLED"
-            ? now
-            : null;
+        payment.cancelledAt = outcome === "CANCELLED" ? now : null;
 
         payment.failureReason =
           outcome === "CANCELLED"
             ? PAYMENT_FAILURE_REASON.PAYMENT_CANCELLED
             : PAYMENT_FAILURE_REASON.PAYMENT_FAILED;
 
-        payment.gatewayStatus =
-          gatewayTransaction.gatewayStatus;
+        payment.gatewayStatus = gatewayTransaction.gatewayStatus;
 
         await payment.save({
           session,
@@ -890,56 +670,45 @@ const processTerminalFailure = async (
         // Release Collection Request Reservation
         // =====================================
 
-        const updateResult =
-          await CollectionRequest.updateOne(
-            {
-              _id:
-                request._id,
+        const updateResult = await CollectionRequest.updateOne(
+          {
+            _id: request._id,
 
-              customerId:
-                payment.customerId,
+            customerId: payment.customerId,
 
-              requestNumber:
-                payment.requestNumber,
+            requestNumber: payment.requestNumber,
 
-              status:
-                REQUEST_STATUS.AWAITING_PAYMENT,
+            status: REQUEST_STATUS.AWAITING_PAYMENT,
 
-              paymentStatus:
-                PAYMENT_STATUS.PENDING,
+            paymentStatus: PAYMENT_STATUS.PENDING,
 
-              "pricing.finalFee":
-                request.pricing.finalFee,
+            "pricing.finalFee": request.pricing.finalFee,
 
-              "pricing.currency":
-                payment.currency,
+            "pricing.currency": payment.currency,
 
-              updatedAt:
-                request.updatedAt,
+            updatedAt: request.updatedAt,
+          },
+
+          {
+            $set: {
+              paymentStatus: PAYMENT_STATUS.FAILED,
             },
+          },
 
-            {
-              $set: {
-                paymentStatus:
-                  PAYMENT_STATUS.FAILED,
-              },
-            },
+          {
+            session,
 
-            {
-              session,
-
-              runValidators: true,
-            }
-          );
+            runValidators: true,
+          },
+        );
 
         if (
           updateResult.matchedCount !== 1 ||
-
           updateResult.modifiedCount !== 1
         ) {
           throw new AppError(
             409,
-            "Collection request changed during payment failure handling"
+            "Collection request changed during payment failure handling",
           );
         }
 
@@ -947,16 +716,9 @@ const processTerminalFailure = async (
         // Create Failure Notification
         // =====================================
 
-        await createPaymentFailedNotification(
-          payment,
-          outcome,
-          session
-        );
+        await createPaymentFailedNotification(payment, outcome, session);
 
-        return buildCallbackResult(
-          payment,
-          false
-        );
+        return buildCallbackResult(payment, false);
       },
 
       {
@@ -969,7 +731,7 @@ const processTerminalFailure = async (
         },
 
         readPreference: "primary",
-      }
+      },
     );
   } finally {
     await session.endSession();
@@ -983,34 +745,29 @@ const processTerminalFailure = async (
 const validateGatewayPayment = async (
   payment: PaymentDocument,
 
-  validationId: string
+  validationId: string,
 ): Promise<IPaymentCallbackResult> => {
   // Gateway HTTP request intentionally
   // occurs outside MongoDB transactions.
 
-  const gatewayTransaction =
-    await SSLCommerzService.validatePayment({
-      validationId,
-    });
+  const gatewayTransaction = await SSLCommerzService.validatePayment({
+    validationId,
+  });
 
-  const verification =
-    verifyPaymentTransaction(
-      payment,
-      gatewayTransaction,
-      validationId
-    );
+  const verification = verifyPaymentTransaction(
+    payment,
+    gatewayTransaction,
+    validationId,
+  );
 
   if (!verification.success) {
-    throw new AppError(
-      409,
-      verification.message
-    );
+    throw new AppError(409, verification.message);
   }
 
   return processVerifiedPayment(
     payment.transactionId,
     gatewayTransaction,
-    validationId
+    validationId,
   );
 };
 
@@ -1019,81 +776,49 @@ const validateGatewayPayment = async (
 // =====================================
 
 const reconcilePayment = async (
-  payment: PaymentDocument
+  payment: PaymentDocument,
 ): Promise<IPaymentCallbackResult> => {
-  const queryResult =
-    await SSLCommerzService.queryTransaction({
-      transactionId:
-        payment.transactionId,
-    });
+  const queryResult = await SSLCommerzService.queryTransaction({
+    transactionId: payment.transactionId,
+  });
 
   // =====================================
   // Detect Successful Gateway Transactions
   // =====================================
 
-  const successfulTransactions =
-    queryResult.transactions.filter(
-      (transaction) =>
-        isSuccessfulGatewayStatus(
-          transaction.gatewayStatus
-        )
-    );
+  const successfulTransactions = queryResult.transactions.filter(
+    (transaction) => isSuccessfulGatewayStatus(transaction.gatewayStatus),
+  );
 
-  if (
-    successfulTransactions.length > 1
-  ) {
+  if (successfulTransactions.length > 1) {
     throw new AppError(
       409,
-      "Multiple successful gateway transactions require reconciliation"
+      "Multiple successful gateway transactions require reconciliation",
     );
   }
 
-  if (
-    successfulTransactions.length === 1
-  ) {
-    const transaction =
-      successfulTransactions[0];
+  if (successfulTransactions.length === 1) {
+    const transaction = successfulTransactions[0];
 
-    if (
-      !transaction ||
-      !transaction.validationId
-    ) {
-      throw new AppError(
-        502,
-        "Gateway did not return a validation reference"
-      );
+    if (!transaction || !transaction.validationId) {
+      throw new AppError(502, "Gateway did not return a validation reference");
     }
 
     // A successful query is followed by
     // independent validation using val_id.
 
-    return validateGatewayPayment(
-      payment,
-      transaction.validationId
-    );
+    return validateGatewayPayment(payment, transaction.validationId);
   }
 
   // =====================================
   // Check Definitive Terminal Failure
   // =====================================
 
-  if (
-    queryResult.transactionCount === 1
-  ) {
-    const transaction =
-      queryResult.transactions[0];
+  if (queryResult.transactionCount === 1) {
+    const transaction = queryResult.transactions[0];
 
-    if (
-      transaction &&
-      classifyTerminalFailure(
-        payment,
-        transaction
-      )
-    ) {
-      return processTerminalFailure(
-        payment.transactionId,
-        transaction
-      );
+    if (transaction && classifyTerminalFailure(payment, transaction)) {
+      return processTerminalFailure(payment.transactionId, transaction);
     }
   }
 
@@ -1109,24 +834,17 @@ const reconcilePayment = async (
   // Reload to account for a concurrent
   // callback that may have completed.
 
-  const currentPayment =
-    await findPaymentByTransactionId(
-      payment.transactionId
-    );
+  const currentPayment = await findPaymentByTransactionId(
+    payment.transactionId,
+  );
 
-  if (
-    currentPayment.status ===
-    PAYMENT_ATTEMPT_STATUS.PAID
-  ) {
-    return getAlreadyPaidResult(
-      currentPayment.transactionId
-    );
+  if (currentPayment.status === PAYMENT_ATTEMPT_STATUS.PAID) {
+    return getAlreadyPaidResult(currentPayment.transactionId);
   }
 
   return buildCallbackResult(
     currentPayment,
-    currentPayment.status !==
-      PAYMENT_ATTEMPT_STATUS.PENDING
+    currentPayment.status !== PAYMENT_ATTEMPT_STATUS.PENDING,
   );
 };
 
@@ -1137,71 +855,78 @@ const reconcilePayment = async (
 const processCallback = async (
   source: PaymentCallbackSource,
 
-  payload: SSLCommerzCallbackInput
+  payload: SSLCommerzCallbackInput,
 ): Promise<IPaymentCallbackResult> => {
   // =====================================
   // Find Existing Payment
   // =====================================
 
-  const payment =
-    await findPaymentByTransactionId(
-      payload.tran_id
-    );
+  const payment = await findPaymentByTransactionId(payload.tran_id);
 
   // =====================================
   // Handle Already Successful Payment
   // =====================================
 
-  if (
-    payment.status ===
-    PAYMENT_ATTEMPT_STATUS.PAID
-  ) {
-    return getAlreadyPaidResult(
-      payment.transactionId
-    );
+  if (payment.status === PAYMENT_ATTEMPT_STATUS.PAID) {
+    return getAlreadyPaidResult(payment.transactionId);
   }
 
   // =====================================
   // Handle Previously Failed Payment
   // =====================================
 
-  if (
-    payment.status ===
-    PAYMENT_ATTEMPT_STATUS.FAILED
-  ) {
-    // Do not automatically resurrect a
-    // failed attempt because a newer
-    // payment attempt may already exist.
+  if (payment.status === PAYMENT_ATTEMPT_STATUS.FAILED) {
+    // Never automatically resurrect a failed
+    // payment because a newer attempt may exist.
 
-    if (
-      source === "SUCCESS" ||
-      source === "IPN" ||
-      payload.val_id
-    ) {
+    if (source === "SUCCESS" || source === "IPN" || payload.val_id) {
+      // Independently inspect the old transaction
+      // before reporting a reconciliation conflict.
+
+      const queryResult = await SSLCommerzService.queryTransaction({
+        transactionId: payment.transactionId,
+      });
+
+      const successfulTransactions = queryResult.transactions.filter(
+        (transaction) => isSuccessfulGatewayStatus(transaction.gatewayStatus),
+      );
+
+      if (successfulTransactions.length > 0) {
+        // Do not modify the old payment or
+        // release any newer reservation.
+
+        console.warn("[PAYMENT_RECONCILIATION_REQUIRED]", {
+          reason: "SUCCESSFUL_PREVIOUSLY_FAILED_PAYMENT",
+
+          paymentId: payment._id.toString(),
+
+          requestId: payment.requestId.toString(),
+        });
+
+        throw new AppError(
+          409,
+          "Previously failed payment requires manual reconciliation",
+        );
+      }
+
+      // Absence of a successful transaction
+      // does not prove permanent session closure.
+
       throw new AppError(
         409,
-        "Previously failed payment requires reconciliation"
+        "Previously failed payment outcome cannot be confirmed safely",
       );
     }
 
-    return buildCallbackResult(
-      payment,
-      true
-    );
+    return buildCallbackResult(payment, true);
   }
 
   // =====================================
   // Handle Pending Payment
   // =====================================
 
-  if (
-    payment.status !==
-    PAYMENT_ATTEMPT_STATUS.PENDING
-  ) {
-    throw new AppError(
-      409,
-      "Payment attempt has an unsupported status"
-    );
+  if (payment.status !== PAYMENT_ATTEMPT_STATUS.PENDING) {
+    throw new AppError(409, "Payment attempt has an unsupported status");
   }
 
   // =====================================
@@ -1210,30 +935,18 @@ const processCallback = async (
 
   if (source === "SUCCESS") {
     if (!payload.val_id) {
-      throw new AppError(
-        400,
-        "Payment validation ID is required"
-      );
+      throw new AppError(400, "Payment validation ID is required");
     }
 
-    return validateGatewayPayment(
-      payment,
-      payload.val_id
-    );
+    return validateGatewayPayment(payment, payload.val_id);
   }
 
   // =====================================
   // IPN With Validation Reference
   // =====================================
 
-  if (
-    source === "IPN" &&
-    payload.val_id
-  ) {
-    return validateGatewayPayment(
-      payment,
-      payload.val_id
-    );
+  if (source === "IPN" && payload.val_id) {
+    return validateGatewayPayment(payment, payload.val_id);
   }
 
   // =====================================
@@ -1246,9 +959,7 @@ const processCallback = async (
   //
   // Independently query the transaction.
 
-  return reconcilePayment(
-    payment
-  );
+  return reconcilePayment(payment);
 };
 
 // =====================================
@@ -1256,12 +967,9 @@ const processCallback = async (
 // =====================================
 
 const handleSuccess = async (
-  payload: SSLCommerzCallbackInput
+  payload: SSLCommerzCallbackInput,
 ): Promise<IPaymentCallbackResult> => {
-  return processCallback(
-    "SUCCESS",
-    payload
-  );
+  return processCallback("SUCCESS", payload);
 };
 
 // =====================================
@@ -1269,12 +977,9 @@ const handleSuccess = async (
 // =====================================
 
 const handleFailure = async (
-  payload: SSLCommerzCallbackInput
+  payload: SSLCommerzCallbackInput,
 ): Promise<IPaymentCallbackResult> => {
-  return processCallback(
-    "FAIL",
-    payload
-  );
+  return processCallback("FAIL", payload);
 };
 
 // =====================================
@@ -1282,12 +987,9 @@ const handleFailure = async (
 // =====================================
 
 const handleCancellation = async (
-  payload: SSLCommerzCallbackInput
+  payload: SSLCommerzCallbackInput,
 ): Promise<IPaymentCallbackResult> => {
-  return processCallback(
-    "CANCEL",
-    payload
-  );
+  return processCallback("CANCEL", payload);
 };
 
 // =====================================
@@ -1295,12 +997,9 @@ const handleCancellation = async (
 // =====================================
 
 const handleIPN = async (
-  payload: SSLCommerzCallbackInput
+  payload: SSLCommerzCallbackInput,
 ): Promise<IPaymentCallbackResult> => {
-  return processCallback(
-    "IPN",
-    payload
-  );
+  return processCallback("IPN", payload);
 };
 
 // =====================================

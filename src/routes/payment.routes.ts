@@ -13,6 +13,14 @@ import requireAuth from "../middlewares/requireAuth.js";
 
 import authorizeRoles from "../middlewares/authorizeRoles.js";
 
+import {
+  PaymentRateLimit,
+} from "../middlewares/paymentRateLimit.js";
+
+import {
+  PaymentCallbackGuard,
+} from "../middlewares/paymentCallbackGuard.js";
+
 // =====================================
 // CUSTOMER PAYMENT ROUTER
 // =====================================
@@ -30,6 +38,8 @@ customerRouter.post(
 
   authorizeRoles(USER_ROLES.CUSTOMER),
 
+  PaymentRateLimit.initiation,
+
   PaymentController.initiatePayment
 );
 
@@ -44,6 +54,8 @@ customerRouter.get(
 
   authorizeRoles(USER_ROLES.CUSTOMER),
 
+  PaymentRateLimit.customerQueries,
+
   PaymentController.getCustomerPayments
 );
 
@@ -57,6 +69,8 @@ customerRouter.get(
   requireAuth,
 
   authorizeRoles(USER_ROLES.CUSTOMER),
+
+  PaymentRateLimit.customerQueries,
 
   PaymentController.getCustomerPaymentById
 );
@@ -74,7 +88,9 @@ const adminRouter = Router();
 adminRouter.use(
   requireAuth,
 
-  authorizeRoles(USER_ROLES.ADMIN)
+  authorizeRoles(USER_ROLES.ADMIN),
+
+  PaymentRateLimit.adminQueries
 );
 
 // =====================================
@@ -104,11 +120,31 @@ adminRouter.get(
 const gatewayRouter = Router();
 
 // =====================================
+// Shared Callback Request Protection
+// =====================================
+
+const callbackGuards = [
+  PaymentCallbackGuard.requireSupportedContentType,
+
+  PaymentCallbackGuard.parseFormBody,
+
+  PaymentCallbackGuard.parseJsonBody,
+
+  PaymentCallbackGuard.validateBody,
+];
+
+// =====================================
 // SSLCOMMERZ Success Callback
 // =====================================
 
 gatewayRouter.post(
   "/success",
+
+  PaymentCallbackGuard.setSecurityHeaders,
+
+  PaymentRateLimit.browserCallbacks,
+
+  ...callbackGuards,
 
   PaymentController.handleSuccess
 );
@@ -120,6 +156,12 @@ gatewayRouter.post(
 gatewayRouter.post(
   "/fail",
 
+  PaymentCallbackGuard.setSecurityHeaders,
+
+  PaymentRateLimit.browserCallbacks,
+
+  ...callbackGuards,
+
   PaymentController.handleFailure
 );
 
@@ -130,6 +172,12 @@ gatewayRouter.post(
 gatewayRouter.post(
   "/cancel",
 
+  PaymentCallbackGuard.setSecurityHeaders,
+
+  PaymentRateLimit.browserCallbacks,
+
+  ...callbackGuards,
+
   PaymentController.handleCancellation
 );
 
@@ -139,6 +187,12 @@ gatewayRouter.post(
 
 gatewayRouter.post(
   "/ipn",
+
+  PaymentCallbackGuard.setSecurityHeaders,
+
+  PaymentRateLimit.ipn,
+
+  ...callbackGuards,
 
   PaymentController.handleIPN
 );

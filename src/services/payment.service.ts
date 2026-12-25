@@ -161,40 +161,143 @@ const validatePaymentAmount = (request: ICollectionRequest): number => {
 // Prevent Existing Active or Paid Payment
 // =====================================
 
+
 const ensureNoActivePayment = async (
   requestId: string,
   session?: ClientSession,
 ): Promise<void> => {
-  const query = Payment.findOne({
+  // =====================================
+  // Prevent Pending or Successful Payments
+  // =====================================
+
+  const activePaymentQuery = Payment.findOne({
     requestId,
 
     status: {
-      $in: [PAYMENT_ATTEMPT_STATUS.PENDING, PAYMENT_ATTEMPT_STATUS.PAID],
+      $in: [
+        PAYMENT_ATTEMPT_STATUS.PENDING,
+        PAYMENT_ATTEMPT_STATUS.PAID,
+      ],
     },
   }).select("status");
 
   if (session) {
-    query.session(session);
+    activePaymentQuery.session(session);
   }
 
-  const existingPayment = await query.exec();
+  const existingPayment =
+    await activePaymentQuery.exec();
 
-  if (!existingPayment) {
-    return;
-  }
+  if (existingPayment) {
+    if (
+      existingPayment.status ===
+      PAYMENT_ATTEMPT_STATUS.PAID
+    ) {
+      throw new AppError(
+        409,
+        "A successful payment already exists for this collection request"
+      );
+    }
 
-  if (existingPayment.status === PAYMENT_ATTEMPT_STATUS.PAID) {
     throw new AppError(
       409,
-      "A successful payment already exists for this collection request",
+      "An active payment attempt already exists for this collection request"
     );
   }
 
-  throw new AppError(
-    409,
-    "An active payment attempt already exists for this collection request",
-  );
+  // =====================================
+  // Prevent Unsafe Payment Retries
+  // =====================================
+
+  const unsafeFailureQuery = Payment.exists({
+    requestId,
+
+    status:
+      PAYMENT_ATTEMPT_STATUS.FAILED,
+
+    $or: [
+      {
+        failureReason: {
+          $ne:
+            PAYMENT_FAILURE_REASON.GATEWAY_INITIATION_FAILED,
+        },
+      },
+
+      {
+        gateway: {
+          $ne: PAYMENT_GATEWAY.SSLCOMMERZ,
+        },
+      },
+
+      {
+        isVerified: {
+          $ne: false,
+        },
+      },
+
+      {
+        failedAt: null,
+      },
+
+      {
+        sslSessionKey: {
+          $ne: null,
+        },
+      },
+
+      {
+        sslValidationId: {
+          $ne: null,
+        },
+      },
+
+      {
+        sslBankTransactionId: {
+          $ne: null,
+        },
+      },
+
+      {
+        gatewayPageUrl: {
+          $ne: null,
+        },
+      },
+
+      {
+        verifiedAt: {
+          $ne: null,
+        },
+      },
+
+      {
+        paidAt: {
+          $ne: null,
+        },
+      },
+
+      {
+        cancelledAt: {
+          $ne: null,
+        },
+      },
+    ],
+  });
+
+  if (session) {
+    unsafeFailureQuery.session(session);
+  }
+
+  const unsafeFailure =
+    await unsafeFailureQuery.exec();
+
+  if (unsafeFailure) {
+    throw new AppError(
+      409,
+      "A previous payment attempt requires reconciliation before retrying"
+    );
+  }
 };
+
 
 // =====================================
 // Prepare Gateway Session Information
