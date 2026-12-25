@@ -62,18 +62,26 @@ const customerSchema = z.object({
 });
 
 // =====================================
+// Merchant Transaction ID Schema
+// =====================================
+
+const merchantTransactionIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(
+    sslcommerzConfig.limits
+      .maxTransactionIdLength
+  )
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+// =====================================
 // Payment Session Input Schema
 // =====================================
 
 const sessionInputSchema = z.object({
-  transactionId: z.string()
-    .trim()
-    .min(1)
-    .max(
-      sslcommerzConfig.limits
-        .maxTransactionIdLength
-    )
-    .regex(/^[A-Za-z0-9_-]+$/),
+  transactionId:
+    merchantTransactionIdSchema,
 
   requestNumber: z.string()
     .trim()
@@ -119,11 +127,13 @@ const sessionResponseSchema = z.object({
 // Payment Validation Input Schema
 // =====================================
 
+const validationIdSchema = z.string()
+  .trim()
+  .min(1)
+  .max(500);
+
 const validationInputSchema = z.object({
-  validationId: z.string()
-    .trim()
-    .min(1)
-    .max(500),
+  validationId: validationIdSchema,
 });
 
 // =====================================
@@ -240,14 +250,8 @@ const validationResponseSchema =
 
 const transactionQueryInputSchema = z.union([
   z.strictObject({
-    transactionId: z.string()
-      .trim()
-      .min(1)
-      .max(
-        sslcommerzConfig.limits
-          .maxTransactionIdLength
-      )
-      .regex(/^[A-Za-z0-9_-]+$/),
+    transactionId:
+      merchantTransactionIdSchema,
   }),
 
   z.strictObject({
@@ -303,6 +307,130 @@ const transactionQueryResponseSchema =
   });
 
 // =====================================
+// Callback Optional String Schema
+// =====================================
+
+const optionalCallbackString = (
+  maxLength: number
+) => {
+  return z.string()
+    .trim()
+    .max(maxLength)
+    .optional();
+};
+
+// =====================================
+// Callback Validation ID Schema
+// =====================================
+
+const optionalCallbackValidationIdSchema =
+  z.string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform(
+      (value) => value || undefined
+    );
+
+// =====================================
+// Base Gateway Callback Schema
+// =====================================
+
+const callbackPayloadSchema = z.object({
+  tran_id:
+    merchantTransactionIdSchema,
+
+  val_id:
+    optionalCallbackValidationIdSchema,
+
+  status:
+    optionalCallbackString(100),
+
+  amount:
+    optionalCallbackString(32),
+
+  currency:
+    optionalCallbackString(20),
+
+  currency_type:
+    optionalCallbackString(20),
+
+  currency_amount:
+    optionalCallbackString(32),
+
+  store_amount:
+    optionalCallbackString(32),
+
+  bank_tran_id:
+    optionalCallbackString(500),
+
+  card_type:
+    optionalCallbackString(100),
+
+  tran_date:
+    optionalCallbackString(100),
+
+  risk_level:
+    optionalCallbackString(50),
+
+  risk_title:
+    optionalCallbackString(500),
+
+  verify_sign:
+    optionalCallbackString(500),
+
+  verify_key:
+    optionalCallbackString(2000),
+
+  verify_sign_sha2:
+    optionalCallbackString(500),
+});
+
+// =====================================
+// Successful Payment Callback Schema
+// =====================================
+
+const successCallbackSchema =
+  callbackPayloadSchema.extend({
+    val_id: validationIdSchema,
+  });
+
+// =====================================
+// Failed Payment Callback Schema
+// =====================================
+
+const failCallbackSchema =
+  callbackPayloadSchema;
+
+// =====================================
+// Cancelled Payment Callback Schema
+// =====================================
+
+const cancelCallbackSchema =
+  callbackPayloadSchema;
+
+// =====================================
+// Instant Payment Notification Schema
+// =====================================
+
+const ipnCallbackSchema =
+  callbackPayloadSchema;
+
+// =====================================
+// Callback Input Types
+// =====================================
+
+export type SSLCommerzCallbackInput =
+  z.infer<
+    typeof callbackPayloadSchema
+  >;
+
+export type SSLCommerzSuccessCallbackInput =
+  z.infer<
+    typeof successCallbackSchema
+  >;
+
+// =====================================
 // Export Gateway Validation Schemas
 // =====================================
 
@@ -320,4 +448,14 @@ export const SSLCommerzValidation = {
   transactionQueryInputSchema,
 
   transactionQueryResponseSchema,
+
+  callbackPayloadSchema,
+
+  successCallbackSchema,
+
+  failCallbackSchema,
+
+  cancelCallbackSchema,
+
+  ipnCallbackSchema,
 };

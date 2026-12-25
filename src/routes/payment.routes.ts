@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import {
@@ -33,9 +34,57 @@ customerRouter.post(
 );
 
 // =====================================
+// GATEWAY PAYMENT ROUTER
+// =====================================
+
+const gatewayRouter = Router();
+
+// =====================================
+// SSLCOMMERZ Success Callback
+// =====================================
+
+gatewayRouter.post(
+  "/success",
+
+  PaymentController.handleSuccess
+);
+
+// =====================================
+// SSLCOMMERZ Failure Callback
+// =====================================
+
+gatewayRouter.post(
+  "/fail",
+
+  PaymentController.handleFailure
+);
+
+// =====================================
+// SSLCOMMERZ Cancellation Callback
+// =====================================
+
+gatewayRouter.post(
+  "/cancel",
+
+  PaymentController.handleCancellation
+);
+
+// =====================================
+// SSLCOMMERZ Instant Payment Notification
+// =====================================
+
+gatewayRouter.post(
+  "/ipn",
+
+  PaymentController.handleIPN
+);
+
+// =====================================
 // Export Payment Routers
 // =====================================
 
 export {
   customerRouter as customerPaymentRoutes,
+
+  gatewayRouter as gatewayPaymentRoutes,
 };

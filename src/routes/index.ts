@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import mongoose from "mongoose";
 
@@ -28,6 +29,7 @@ import {
 
 import {
   customerPaymentRoutes,
+  gatewayPaymentRoutes,
 } from "./payment.routes.js";
 
 const router = Router();
@@ -152,6 +154,15 @@ router.use(
 router.use(
   "/operator/collection-requests",
   operatorCollectionRequestRoutes
+);
+
+// =====================================
+// Gateway Payment Callback Routes
+// =====================================
+
+router.use(
+  "/payments",
+  gatewayPaymentRoutes
 );
 
 // =====================================
