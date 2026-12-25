@@ -1,5 +1,4 @@
-﻿
-import { Types } from "mongoose";
+﻿import { Types } from "mongoose";
 
 import CollectionRequest from "../models/CollectionRequest.js";
 
@@ -69,6 +68,14 @@ import generateRequestNumber from "../utils/generateRequestNumber.js";
 import {
   UserLookupService,
 } from "./userLookup.service.js";
+
+import {
+  withTransaction,
+} from "../utils/withTransaction.js";
+
+import {
+  CollectionRequestNotificationService,
+} from "./collectionRequestNotification.service.js";
 
 // =====================================
 // Collection Request Configuration
@@ -546,21 +553,47 @@ type CollectionRequestCreationData =
 const saveCollectionRequest = async (
   data: CollectionRequestCreationData
 ) => {
+  // Resolve active administrator IDs
+  // before starting the transaction.
+
+  const adminIds =
+    await UserLookupService
+      .getActiveAdminIds();
+
   for (
     let attempt = 1;
     attempt <= MAX_REQUEST_NUMBER_ATTEMPTS;
     attempt++
   ) {
+    const requestNumber =
+      generateRequestNumber();
+
     try {
-      const collectionRequest =
-        await CollectionRequest.create({
-          ...data,
+      return await withTransaction(
+        async (session) => {
+          const collectionRequest =
+            new CollectionRequest({
+              ...data,
 
-          requestNumber:
-            generateRequestNumber(),
-        });
+              requestNumber,
+            });
 
-      return collectionRequest;
+          await collectionRequest.save({
+            session,
+          });
+
+          await CollectionRequestNotificationService
+            .notifyNewRequest(
+              collectionRequest,
+
+              adminIds,
+
+              session
+            );
+
+          return collectionRequest;
+        }
+      );
     } catch (error: unknown) {
       if (
         !isDuplicateRequestNumberError(
@@ -1155,105 +1188,127 @@ const cancelCollectionRequest = async (
 
   // Update only when the current
   // request state permits cancellation
-  const cancelledRequest =
-    await CollectionRequest
-      .findOneAndUpdate(
-        {
-          ...baseFilter,
+  const adminIds =
+    await UserLookupService
+      .getActiveAdminIds();
 
-          status: {
-            $in: [
-              ...CANCELLABLE_REQUEST_STATUSES,
-            ],
-          },
+  return withTransaction(
+    async (session) => {
+      const cancelledRequest =
+        await CollectionRequest
+          .findOneAndUpdate(
+            {
+              ...baseFilter,
 
-          paymentStatus:
-            PAYMENT_STATUS.UNPAID,
-        },
+              status: {
+                $in: [
+                  ...CANCELLABLE_REQUEST_STATUSES,
+                ],
+              },
 
-        {
-          $set: {
-            status:
-              REQUEST_STATUS.CANCELLED,
-
-            cancellationReason:
-              payload.reason,
-
-            cancelledBy:
-              actor.userId,
-
-            cancelledAt: now,
-          },
-
-          $push: {
-            statusHistory: {
-              status:
-                REQUEST_STATUS.CANCELLED,
-
-              changedBy:
-                actor.userId,
-
-              note:
-                payload.reason,
-
-              changedAt: now,
+              paymentStatus:
+                PAYMENT_STATUS.UNPAID,
             },
-          },
-        },
 
-        {
-          new: true,
+            {
+              $set: {
+                status:
+                  REQUEST_STATUS.CANCELLED,
 
-          runValidators: true,
-        }
-      )
-      .lean()
-      .exec();
+                cancellationReason:
+                  payload.reason,
 
-  if (cancelledRequest) {
-    return cancelledRequest;
-  }
+                cancelledBy:
+                  actor.userId,
 
-  // Distinguish inaccessible requests
-  // from invalid status transitions
-  const existingRequest =
-    await CollectionRequest
-      .findOne(baseFilter)
-      .select(
-        "_id status paymentStatus"
-      )
-      .lean()
-      .exec();
+                cancelledAt: now,
+              },
 
-  if (!existingRequest) {
-    throw new AppError(
-      404,
-      "Collection request not found"
-    );
-  }
+              $push: {
+                statusHistory: {
+                  status:
+                    REQUEST_STATUS.CANCELLED,
 
-  if (
-    !CANCELLABLE_REQUEST_STATUSES.includes(
-      existingRequest.status
-    )
-  ) {
-    throw new AppError(
-      409,
-      `Collection request cannot be cancelled in ${existingRequest.status} status`
-    );
-  }
+                  changedBy:
+                    actor.userId,
 
-  if (
-    existingRequest.paymentStatus !==
-    PAYMENT_STATUS.UNPAID
-  ) {
-    throw new AppError(
-      409,
-      "Collection request cannot be cancelled in its current payment status"
-    );
-  }
+                  note:
+                    payload.reason,
 
-  return throwRequestUpdateConflict();
+                  changedAt: now,
+                },
+              },
+            },
+
+            {
+              new: true,
+
+              runValidators: true,
+
+              session,
+            }
+          )
+          .lean()
+          .exec();
+
+      if (cancelledRequest) {
+        await CollectionRequestNotificationService
+          .notifyRequestCancelled(
+            cancelledRequest,
+
+            adminIds,
+
+            actor.userId,
+
+            session
+          );
+
+        return cancelledRequest;
+      }
+
+      // Distinguish inaccessible requests
+      // from invalid status transitions
+      const existingRequest =
+        await CollectionRequest
+          .findOne(baseFilter)
+          .session(session)
+          .select(
+            "_id status paymentStatus"
+          )
+          .lean()
+          .exec();
+
+      if (!existingRequest) {
+        throw new AppError(
+          404,
+          "Collection request not found"
+        );
+      }
+
+      if (
+        !CANCELLABLE_REQUEST_STATUSES.includes(
+          existingRequest.status
+        )
+      ) {
+        throw new AppError(
+          409,
+          `Collection request cannot be cancelled in ${existingRequest.status} status`
+        );
+      }
+
+      if (
+        existingRequest.paymentStatus !==
+        PAYMENT_STATUS.UNPAID
+      ) {
+        throw new AppError(
+          409,
+          "Collection request cannot be cancelled in its current payment status"
+        );
+      }
+
+      return throwRequestUpdateConflict();
+    }
+  );
 };
 
 // =====================================
@@ -1328,14 +1383,14 @@ const approveCollectionRequest = async (
 
   admin: IAuthenticatedUser
 ) => {
-  // Verify administrator permissions
+  // Verify administrator permissions.
+
   validateUserRole(
     admin,
 
     USER_ROLES.ADMIN
   );
 
-  // Retrieve the current request
   const existingRequest =
     await findCollectionRequestById(
       requestId,
@@ -1343,19 +1398,16 @@ const approveCollectionRequest = async (
       {}
     );
 
-  // Verify approval transition
   validateRequestStatusTransition(
     existingRequest.status,
 
     REQUEST_STATUS.APPROVED
   );
 
-  // Verify payment status
   validateUnpaidRequest(
     existingRequest.paymentStatus
   );
 
-  // Prevent overwriting an assignment
   if (
     existingRequest.operatorId !== null
   ) {
@@ -1365,7 +1417,6 @@ const approveCollectionRequest = async (
     );
   }
 
-  // Verify operator and build snapshot
   const assignment =
     await buildOperatorAssignment(
       payload.operatorId
@@ -1373,75 +1424,101 @@ const approveCollectionRequest = async (
 
   const now = new Date();
 
-  // Approve and assign atomically
-  const approvedRequest =
-    await CollectionRequest
-      .findOneAndUpdate(
-        {
-          _id:
-            existingRequest._id,
+  // Approve, assign and notify within
+  // the same database transaction.
 
-          status:
-            REQUEST_STATUS.REQUESTED,
+  return withTransaction(
+    async (session) => {
+      const approvedRequest =
+        await CollectionRequest
+          .findOneAndUpdate(
+            {
+              _id:
+                existingRequest._id,
 
-          paymentStatus:
-            PAYMENT_STATUS.UNPAID,
-
-          operatorId: null,
-        },
-
-        {
-          $set: {
-            status:
-              REQUEST_STATUS.APPROVED,
-
-            operatorId:
-              assignment.operatorId,
-
-            operator:
-              assignment.operator,
-
-            approvedBy:
-              admin.userId,
-
-            approvedAt: now,
-
-            assignedBy:
-              admin.userId,
-
-            assignedAt: now,
-          },
-
-          $push: {
-            statusHistory: {
               status:
-                REQUEST_STATUS.APPROVED,
+                REQUEST_STATUS.REQUESTED,
 
-              changedBy:
-                admin.userId,
+              paymentStatus:
+                PAYMENT_STATUS.UNPAID,
 
-              note:
-                `Request approved and assigned to operator ${assignment.operatorId}`,
-
-              changedAt: now,
+              operatorId: null,
             },
-          },
-        },
 
-        {
-          new: true,
+            {
+              $set: {
+                status:
+                  REQUEST_STATUS.APPROVED,
 
-          runValidators: true,
-        }
-      )
-      .lean()
-      .exec();
+                operatorId:
+                  assignment.operatorId,
 
-  if (!approvedRequest) {
-    return throwRequestUpdateConflict();
-  }
+                operator:
+                  assignment.operator,
 
-  return approvedRequest;
+                approvedBy:
+                  admin.userId,
+
+                approvedAt: now,
+
+                assignedBy:
+                  admin.userId,
+
+                assignedAt: now,
+              },
+
+              $push: {
+                statusHistory: {
+                  status:
+                    REQUEST_STATUS.APPROVED,
+
+                  changedBy:
+                    admin.userId,
+
+                  note:
+                    `Request approved and assigned to operator ${assignment.operatorId}`,
+
+                  changedAt: now,
+                },
+              },
+            },
+
+            {
+              new: true,
+
+              runValidators: true,
+
+              session,
+            }
+          )
+          .lean()
+          .exec();
+
+      if (!approvedRequest) {
+        return throwRequestUpdateConflict();
+      }
+
+      // Notify the customer.
+
+      await CollectionRequestNotificationService
+        .notifyRequestApproved(
+          approvedRequest,
+
+          session
+        );
+
+      // Notify the assigned operator.
+
+      await CollectionRequestNotificationService
+        .notifyOperatorAssigned(
+          approvedRequest,
+
+          session
+        );
+
+      return approvedRequest;
+    }
+  );
 };
 
 // =====================================
@@ -1455,14 +1532,12 @@ const rejectCollectionRequest = async (
 
   admin: IAuthenticatedUser
 ) => {
-  // Verify administrator permissions
   validateUserRole(
     admin,
 
     USER_ROLES.ADMIN
   );
 
-  // Retrieve the current request
   const existingRequest =
     await findCollectionRequestById(
       requestId,
@@ -1470,80 +1545,96 @@ const rejectCollectionRequest = async (
       {}
     );
 
-  // Verify rejection transition
   validateRequestStatusTransition(
     existingRequest.status,
 
     REQUEST_STATUS.REJECTED
   );
 
-  // Verify payment status
   validateUnpaidRequest(
     existingRequest.paymentStatus
   );
 
   const now = new Date();
 
-  // Reject the request atomically
-  const rejectedRequest =
-    await CollectionRequest
-      .findOneAndUpdate(
-        {
-          _id:
-            existingRequest._id,
+  // Reject and notify atomically.
 
-          status:
-            existingRequest.status,
+  return withTransaction(
+    async (session) => {
+      const rejectedRequest =
+        await CollectionRequest
+          .findOneAndUpdate(
+            {
+              _id:
+                existingRequest._id,
 
-          paymentStatus:
-            PAYMENT_STATUS.UNPAID,
-        },
-
-        {
-          $set: {
-            status:
-              REQUEST_STATUS.REJECTED,
-
-            rejectionReason:
-              payload.reason,
-
-            rejectedBy:
-              admin.userId,
-
-            rejectedAt: now,
-          },
-
-          $push: {
-            statusHistory: {
               status:
-                REQUEST_STATUS.REJECTED,
+                existingRequest.status,
 
-              changedBy:
-                admin.userId,
-
-              note:
-                payload.reason,
-
-              changedAt: now,
+              paymentStatus:
+                PAYMENT_STATUS.UNPAID,
             },
-          },
-        },
 
-        {
-          new: true,
+            {
+              $set: {
+                status:
+                  REQUEST_STATUS.REJECTED,
 
-          runValidators: true,
-        }
-      )
-      .lean()
-      .exec();
+                rejectionReason:
+                  payload.reason,
 
-  if (!rejectedRequest) {
-    return throwRequestUpdateConflict();
-  }
+                rejectedBy:
+                  admin.userId,
 
-  return rejectedRequest;
+                rejectedAt: now,
+              },
+
+              $push: {
+                statusHistory: {
+                  status:
+                    REQUEST_STATUS.REJECTED,
+
+                  changedBy:
+                    admin.userId,
+
+                  note:
+                    payload.reason,
+
+                  changedAt: now,
+                },
+              },
+            },
+
+            {
+              new: true,
+
+              runValidators: true,
+
+              session,
+            }
+          )
+          .lean()
+          .exec();
+
+      if (!rejectedRequest) {
+        return throwRequestUpdateConflict();
+      }
+
+      await CollectionRequestNotificationService
+        .notifyRequestRejected(
+          rejectedRequest,
+
+          session
+        );
+
+      return rejectedRequest;
+    }
+  );
 };
+
+// =====================================
+// Admin: Reassign Collection Request
+// =====================================
 
 // =====================================
 // Admin: Reassign Collection Request
@@ -1557,14 +1648,16 @@ const reassignCollectionRequestOperator =
 
     admin: IAuthenticatedUser
   ) => {
-    // Verify administrator permissions
+    // Verify administrator permissions.
+
     validateUserRole(
       admin,
 
       USER_ROLES.ADMIN
     );
 
-    // Retrieve the current request
+    // Retrieve the current request.
+
     const existingRequest =
       await findCollectionRequestById(
         requestId,
@@ -1572,7 +1665,8 @@ const reassignCollectionRequestOperator =
         {}
       );
 
-    // Verify reassignment eligibility
+    // Verify reassignment eligibility.
+
     if (
       !REASSIGNABLE_REQUEST_STATUSES.includes(
         existingRequest.status
@@ -1580,36 +1674,46 @@ const reassignCollectionRequestOperator =
     ) {
       throw new AppError(
         409,
+
         `Operator cannot be reassigned in ${existingRequest.status} status`
       );
     }
 
-    // Verify payment status
+    // Verify payment status.
+
     validateUnpaidRequest(
       existingRequest.paymentStatus
     );
 
-    // Verify an existing assignment
-    if (!existingRequest.operatorId) {
+    // Verify an existing assignment.
+
+    const previousOperatorId =
+      existingRequest.operatorId;
+
+    if (!previousOperatorId) {
       throw new AppError(
         409,
+
         "Collection request does not have an assigned operator"
       );
     }
 
-    // Verify the new operator
+    // Verify the new operator.
+
     const assignment =
       await buildOperatorAssignment(
         payload.operatorId
       );
 
-    // Prevent same-operator reassignment
+    // Prevent same-operator reassignment.
+
     if (
-      existingRequest.operatorId ===
+      previousOperatorId ===
       assignment.operatorId
     ) {
       throw new AppError(
         409,
+
         "This operator is already assigned to the collection request"
       );
     }
@@ -1619,82 +1723,101 @@ const reassignCollectionRequestOperator =
     const reassignmentReason =
       payload.reason.trim();
 
-    // Preserve assignment details
-    // within the status history limit
+    // Preserve assignment history.
+
     const historyNote = [
-      `Operator reassigned from ${existingRequest.operatorId}`,
+      `Operator reassigned from ${previousOperatorId}`,
+
       `to ${assignment.operatorId}.`,
+
       `Reason: ${reassignmentReason}`,
     ]
       .join(" ")
       .slice(0, 1000);
 
-    // Reassign the operator atomically
-    const reassignedRequest =
-      await CollectionRequest
-        .findOneAndUpdate(
-          {
-            _id:
-              existingRequest._id,
+    // Reassign and notify atomically.
 
-            status:
-              existingRequest.status,
+    return withTransaction(
+      async (session) => {
+        const reassignedRequest =
+          await CollectionRequest
+            .findOneAndUpdate(
+              {
+                _id:
+                  existingRequest._id,
 
-            paymentStatus:
-              PAYMENT_STATUS.UNPAID,
-
-            operatorId:
-              existingRequest.operatorId,
-
-            assignedAt:
-              existingRequest.assignedAt,
-          },
-
-          {
-            $set: {
-              operatorId:
-                assignment.operatorId,
-
-              operator:
-                assignment.operator,
-
-              assignedBy:
-                admin.userId,
-
-              assignedAt: now,
-            },
-
-            $push: {
-              statusHistory: {
                 status:
                   existingRequest.status,
 
-                changedBy:
-                  admin.userId,
+                paymentStatus:
+                  PAYMENT_STATUS.UNPAID,
 
-                note: historyNote,
+                operatorId:
+                  previousOperatorId,
 
-                changedAt: now,
+                assignedAt:
+                  existingRequest.assignedAt,
               },
-            },
-          },
 
-          {
-            new: true,
+              {
+                $set: {
+                  operatorId:
+                    assignment.operatorId,
 
-            runValidators: true,
-          }
-        )
-        .lean()
-        .exec();
+                  operator:
+                    assignment.operator,
 
-    if (!reassignedRequest) {
-      return throwRequestUpdateConflict();
-    }
+                  assignedBy:
+                    admin.userId,
 
-    return reassignedRequest;
+                  assignedAt: now,
+                },
+
+                $push: {
+                  statusHistory: {
+                    status:
+                      existingRequest.status,
+
+                    changedBy:
+                      admin.userId,
+
+                    note: historyNote,
+
+                    changedAt: now,
+                  },
+                },
+              },
+
+              {
+                new: true,
+
+                runValidators: true,
+
+                session,
+              }
+            )
+            .lean()
+            .exec();
+
+        if (!reassignedRequest) {
+          return throwRequestUpdateConflict();
+        }
+
+        // Notify all affected participants.
+
+        await CollectionRequestNotificationService
+          .notifyOperatorReassigned(
+            reassignedRequest,
+
+            previousOperatorId,
+
+            session
+          );
+
+        return reassignedRequest;
+      }
+    );
   };
-
 // =====================================
 // Export Collection Request Service
 // =====================================
@@ -1738,84 +1861,122 @@ const getOperatorRequestForUpdate = async (
 // Operator: Schedule Collection Request
 // =====================================
 
+// =====================================
+// Operator: Schedule Collection Request
+// =====================================
+
 const scheduleCollectionRequest = async (
   requestId: string,
+
   payload: ScheduleCollectionRequestInput,
+
   operator: IAuthenticatedUser
 ) => {
   const existingRequest =
     await getOperatorRequestForUpdate(
       requestId,
+
       operator,
+
       REQUEST_STATUS.SCHEDULED
     );
 
   const now = new Date();
 
-  const confirmedDate = toPickupDate(
-    payload.confirmedDate
-  );
+  const confirmedDate =
+    toPickupDate(
+      payload.confirmedDate
+    );
 
-  const scheduledRequest =
-    await CollectionRequest
-      .findOneAndUpdate(
-        {
-          _id: existingRequest._id,
+  // Schedule pickup and notify atomically.
 
-          operatorId: operator.userId,
+  return withTransaction(
+    async (session) => {
+      const scheduledRequest =
+        await CollectionRequest
+          .findOneAndUpdate(
+            {
+              _id:
+                existingRequest._id,
 
-          assignedAt:
-            existingRequest.assignedAt,
+              operatorId:
+                operator.userId,
 
-          status:
-            REQUEST_STATUS.APPROVED,
+              assignedAt:
+                existingRequest.assignedAt,
 
-          paymentStatus:
-            PAYMENT_STATUS.UNPAID,
-        },
-        {
-          $set: {
-            status:
-              REQUEST_STATUS.SCHEDULED,
-
-            "schedule.confirmedDate":
-              confirmedDate,
-
-            "schedule.confirmedTimeSlot":
-              payload.confirmedTimeSlot,
-
-            "schedule.scheduledAt": now,
-          },
-
-          $push: {
-            statusHistory: {
               status:
-                REQUEST_STATUS.SCHEDULED,
+                REQUEST_STATUS.APPROVED,
 
-              changedBy: operator.userId,
-
-              note:
-                `Pickup scheduled for ${payload.confirmedDate} (${payload.confirmedTimeSlot})`,
-
-              changedAt: now,
+              paymentStatus:
+                PAYMENT_STATUS.UNPAID,
             },
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
-        }
-      )
-      .lean()
-      .exec();
 
-  if (!scheduledRequest) {
-    return throwRequestUpdateConflict();
-  }
+            {
+              $set: {
+                status:
+                  REQUEST_STATUS.SCHEDULED,
 
-  return scheduledRequest;
+                "schedule.confirmedDate":
+                  confirmedDate,
+
+                "schedule.confirmedTimeSlot":
+                  payload.confirmedTimeSlot,
+
+                "schedule.scheduledAt":
+                  now,
+              },
+
+              $push: {
+                statusHistory: {
+                  status:
+                    REQUEST_STATUS.SCHEDULED,
+
+                  changedBy:
+                    operator.userId,
+
+                  note:
+                    `Pickup scheduled for ${payload.confirmedDate} (${payload.confirmedTimeSlot})`,
+
+                  changedAt:
+                    now,
+                },
+              },
+            },
+
+            {
+              new: true,
+
+              runValidators: true,
+
+              session,
+            }
+          )
+          .lean()
+          .exec();
+
+      if (!scheduledRequest) {
+        return throwRequestUpdateConflict();
+      }
+
+      // Notify the customer about
+      // the confirmed pickup schedule.
+
+      await CollectionRequestNotificationService
+        .notifyPickupScheduled(
+          scheduledRequest,
+
+          payload.confirmedDate,
+
+          payload.confirmedTimeSlot,
+
+          session
+        );
+
+      return scheduledRequest;
+    }
+  );
 };
-
 // =====================================
 // Build Collected Waste Items
 // =====================================
@@ -1959,17 +2120,27 @@ const calculateCollectedPricing = (
 // Operator: Record Actual Waste Collection
 // =====================================
 
+// =====================================
+// Operator: Record Actual Waste Collection
+// =====================================
+
 const collectWaste = async (
   requestId: string,
+
   payload: CollectWasteInput,
+
   operator: IAuthenticatedUser
 ) => {
   const existingRequest =
     await getOperatorRequestForUpdate(
       requestId,
+
       operator,
+
       REQUEST_STATUS.COLLECTED
     );
+
+  // Verify confirmed pickup schedule.
 
   if (
     !existingRequest.schedule.confirmedDate ||
@@ -1978,18 +2149,25 @@ const collectWaste = async (
   ) {
     throw new AppError(
       409,
+
       "Collection request does not have a confirmed pickup schedule"
     );
   }
 
+  // Build actual collected waste items.
+
   const collectedItems =
     buildCollectedWasteItems(
       existingRequest.items,
+
       payload.items
     );
 
+  // Calculate trusted collection pricing.
+
   const {
     totalActualWeight,
+
     finalFee,
   } = calculateCollectedPricing(
     collectedItems
@@ -1997,74 +2175,99 @@ const collectWaste = async (
 
   const now = new Date();
 
-  const collectedRequest =
-    await CollectionRequest
-      .findOneAndUpdate(
-        {
-          _id: existingRequest._id,
+  // Record waste collection and
+  // notify the customer atomically.
 
-          operatorId: operator.userId,
+  return withTransaction(
+    async (session) => {
+      const collectedRequest =
+        await CollectionRequest
+          .findOneAndUpdate(
+            {
+              _id:
+                existingRequest._id,
 
-          assignedAt:
-            existingRequest.assignedAt,
-
-          status:
-            REQUEST_STATUS.SCHEDULED,
-
-          paymentStatus:
-            PAYMENT_STATUS.UNPAID,
-        },
-        {
-          $set: {
-            items: collectedItems,
-
-            "pricing.totalActualWeight":
-              totalActualWeight,
-
-            "pricing.finalFee":
-              finalFee,
-
-            "collectionDetails.collectedAt":
-              now,
-
-            "collectionDetails.proofImage":
-              payload.proofImage,
-
-            "collectionDetails.notes":
-              payload.notes,
-
-            status:
-              REQUEST_STATUS.COLLECTED,
-          },
-
-          $push: {
-            statusHistory: {
-              status:
-                REQUEST_STATUS.COLLECTED,
-
-              changedBy:
+              operatorId:
                 operator.userId,
 
-              note:
-                "Actual waste weights recorded and final fees calculated",
+              assignedAt:
+                existingRequest.assignedAt,
 
-              changedAt: now,
+              status:
+                REQUEST_STATUS.SCHEDULED,
+
+              paymentStatus:
+                PAYMENT_STATUS.UNPAID,
             },
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
-        }
-      )
-      .lean()
-      .exec();
 
-  if (!collectedRequest) {
-    return throwRequestUpdateConflict();
-  }
+            {
+              $set: {
+                items:
+                  collectedItems,
 
-  return collectedRequest;
+                "pricing.totalActualWeight":
+                  totalActualWeight,
+
+                "pricing.finalFee":
+                  finalFee,
+
+                "collectionDetails.collectedAt":
+                  now,
+
+                "collectionDetails.proofImage":
+                  payload.proofImage,
+
+                "collectionDetails.notes":
+                  payload.notes,
+
+                status:
+                  REQUEST_STATUS.COLLECTED,
+              },
+
+              $push: {
+                statusHistory: {
+                  status:
+                    REQUEST_STATUS.COLLECTED,
+
+                  changedBy:
+                    operator.userId,
+
+                  note:
+                    "Actual waste weights recorded and final fees calculated",
+
+                  changedAt:
+                    now,
+                },
+              },
+            },
+
+            {
+              new: true,
+
+              runValidators: true,
+
+              session,
+            }
+          )
+          .lean()
+          .exec();
+
+      if (!collectedRequest) {
+        return throwRequestUpdateConflict();
+      }
+
+      // Notify the customer.
+
+      await CollectionRequestNotificationService
+        .notifyWasteCollected(
+          collectedRequest,
+
+          session
+        );
+
+      return collectedRequest;
+    }
+  );
 };
 
 // =====================================
@@ -2134,60 +2337,73 @@ const confirmFinalFee = async (
 
   const now = new Date();
 
-  const confirmedRequest =
-    await CollectionRequest
-      .findOneAndUpdate(
-        {
-          _id: existingRequest._id,
+  return withTransaction(
+    async (session) => {
+      const confirmedRequest =
+        await CollectionRequest
+          .findOneAndUpdate(
+            {
+              _id: existingRequest._id,
 
-          operatorId: operator.userId,
+              operatorId: operator.userId,
 
-          assignedAt:
-            existingRequest.assignedAt,
+              assignedAt:
+                existingRequest.assignedAt,
 
-          updatedAt:
-            existingRequest.updatedAt,
+              updatedAt:
+                existingRequest.updatedAt,
 
-          status:
-            REQUEST_STATUS.COLLECTED,
-
-          paymentStatus:
-            PAYMENT_STATUS.UNPAID,
-        },
-        {
-          $set: {
-            status:
-              REQUEST_STATUS.AWAITING_PAYMENT,
-          },
-
-          $push: {
-            statusHistory: {
               status:
-                REQUEST_STATUS.AWAITING_PAYMENT,
+                REQUEST_STATUS.COLLECTED,
 
-              changedBy:
-                operator.userId,
-
-              note:
-                "Final collection fee confirmed. Awaiting customer payment.",
-
-              changedAt: now,
+              paymentStatus:
+                PAYMENT_STATUS.UNPAID,
             },
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
-        }
-      )
-      .lean()
-      .exec();
+            {
+              $set: {
+                status:
+                  REQUEST_STATUS.AWAITING_PAYMENT,
+              },
 
-  if (!confirmedRequest) {
-    return throwRequestUpdateConflict();
-  }
+              $push: {
+                statusHistory: {
+                  status:
+                    REQUEST_STATUS.AWAITING_PAYMENT,
 
-  return confirmedRequest;
+                  changedBy:
+                    operator.userId,
+
+                  note:
+                    "Final collection fee confirmed. Awaiting customer payment.",
+
+                  changedAt: now,
+                },
+              },
+            },
+            {
+              new: true,
+              runValidators: true,
+
+              session,
+            }
+          )
+          .lean()
+          .exec();
+
+      if (!confirmedRequest) {
+        return throwRequestUpdateConflict();
+      }
+
+      await CollectionRequestNotificationService
+        .notifyPaymentRequired(
+          confirmedRequest,
+
+          session
+        );
+
+      return confirmedRequest;
+    }
+  );
 };
 
 // =====================================
@@ -2225,4 +2441,3 @@ export const CollectionRequestService = {
 
   confirmFinalFee,
 };
-
