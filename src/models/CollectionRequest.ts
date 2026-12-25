@@ -649,6 +649,40 @@ collectionRequestSchema.index({
 });
 
 // =====================================
+// Administrator Recent Dashboard Requests
+// =====================================
+
+collectionRequestSchema.index({
+  createdAt: -1,
+
+  _id: -1,
+});
+
+// =====================================
+// Customer Recent Dashboard Requests
+// =====================================
+
+collectionRequestSchema.index({
+  customerId: 1,
+
+  createdAt: -1,
+
+  _id: -1,
+});
+
+// =====================================
+// Operator Recent Dashboard Requests
+// =====================================
+
+collectionRequestSchema.index({
+  operatorId: 1,
+
+  createdAt: -1,
+
+  _id: -1,
+});
+
+// =====================================
 // Export Model
 // =====================================
 

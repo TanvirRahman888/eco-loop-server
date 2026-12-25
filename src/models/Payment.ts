@@ -536,6 +536,18 @@ paymentSchema.index({
 });
 
 // =====================================
+// Customer Financial Dashboard Analytics
+// =====================================
+
+paymentSchema.index({
+  customerId: 1,
+
+  status: 1,
+
+  paidAt: 1,
+});
+
+// =====================================
 // Payment Model
 // =====================================
 

@@ -34,6 +34,12 @@ import {
 
 import notificationRoutes from "./notification.routes.js";
 
+import {
+  adminDashboardRoutes,
+  operatorDashboardRoutes,
+  customerDashboardRoutes,
+} from "./dashboard.routes.js";
+
 const router = Router();
 
 // =====================================
@@ -187,7 +193,38 @@ router.use(
 );
 
 // =====================================
+// Administrator Dashboard Routes
+// =====================================
+
+router.use(
+  "/admin/dashboard",
+
+  adminDashboardRoutes
+);
+
+// =====================================
+// Operator Dashboard Routes
+// =====================================
+
+router.use(
+  "/operator/dashboard",
+
+  operatorDashboardRoutes
+);
+
+// =====================================
+// Customer Dashboard Routes
+// =====================================
+
+router.use(
+  "/customer/dashboard",
+
+  customerDashboardRoutes
+);
+
+// =====================================
 // Export Main Router
 // =====================================
+
 
 export default router;
