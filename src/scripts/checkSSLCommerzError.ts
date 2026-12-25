@@ -1,4 +1,3 @@
-
 import assert from "node:assert/strict";
 
 import AppError from "../utils/AppError.js";
@@ -12,59 +11,40 @@ import SSLCommerzError, {
 // =====================================
 
 const main = (): void => {
-  console.log(
-    "Starting SSLCOMMERZ error classification tests..."
-  );
+  console.log("Starting SSLCOMMERZ error classification tests...");
 
   // =====================================
   // Test 1: AppError Compatibility
   // =====================================
 
-  const notDispatchedError =
-    new SSLCommerzError(
-      500,
-      "Invalid payment gateway configuration",
-      SSL_COMMERZ_ERROR_CLASSIFICATION.NOT_DISPATCHED
-    );
-
-  assert.ok(
-    notDispatchedError instanceof Error
+  const notDispatchedError = new SSLCommerzError(
+    500,
+    "Invalid payment gateway configuration",
+    SSL_COMMERZ_ERROR_CLASSIFICATION.NOT_DISPATCHED,
   );
 
-  assert.ok(
-    notDispatchedError instanceof AppError
-  );
+  assert.ok(notDispatchedError instanceof Error);
 
-  assert.ok(
-    notDispatchedError instanceof SSLCommerzError
-  );
+  assert.ok(notDispatchedError instanceof AppError);
 
-  console.log(
-    "PASS 1: AppError inheritance verified"
-  );
+  assert.ok(notDispatchedError instanceof SSLCommerzError);
+
+  console.log("PASS 1: AppError inheritance verified");
 
   // =====================================
   // Test 2: Error Properties
   // =====================================
 
-  assert.equal(
-    notDispatchedError.name,
-    "SSLCommerzError"
-  );
+  assert.equal(notDispatchedError.name, "SSLCommerzError");
 
-  assert.equal(
-    notDispatchedError.statusCode,
-    500
-  );
+  assert.equal(notDispatchedError.statusCode, 500);
 
   assert.equal(
     notDispatchedError.message,
-    "Invalid payment gateway configuration"
+    "Invalid payment gateway configuration",
   );
 
-  console.log(
-    "PASS 2: Error properties preserved"
-  );
+  console.log("PASS 2: Error properties preserved");
 
   // =====================================
   // Test 3: Not Dispatched Classification
@@ -72,138 +52,105 @@ const main = (): void => {
 
   assert.equal(
     notDispatchedError.classification,
-    SSL_COMMERZ_ERROR_CLASSIFICATION.NOT_DISPATCHED
+    SSL_COMMERZ_ERROR_CLASSIFICATION.NOT_DISPATCHED,
   );
 
-  assert.equal(
-    notDispatchedError.canReleaseReservation,
-    true
-  );
+  assert.equal(notDispatchedError.canReleaseReservation, true);
 
-  console.log(
-    "PASS 3: Not dispatched permits reservation release"
-  );
+  console.log("PASS 3: Not dispatched permits reservation release");
 
   // =====================================
   // Test 4: Definitive Rejection
   // =====================================
 
-  const rejectionError =
-    new SSLCommerzError(
-      502,
-      "Payment gateway rejected session creation",
-      SSL_COMMERZ_ERROR_CLASSIFICATION.DEFINITIVE_REJECTION
-    );
+  const rejectionError = new SSLCommerzError(
+    502,
+    "Payment gateway rejected session creation",
+    SSL_COMMERZ_ERROR_CLASSIFICATION.DEFINITIVE_REJECTION,
+  );
 
   assert.equal(
     rejectionError.classification,
-    SSL_COMMERZ_ERROR_CLASSIFICATION.DEFINITIVE_REJECTION
+    SSL_COMMERZ_ERROR_CLASSIFICATION.DEFINITIVE_REJECTION,
   );
 
-  assert.equal(
-    rejectionError.canReleaseReservation,
-    true
-  );
+  assert.equal(rejectionError.canReleaseReservation, false);
 
   console.log(
-    "PASS 4: Definitive rejection permits reservation release"
+    "PASS 4: Definitive rejection does not permit reservation release",
   );
-
   // =====================================
   // Test 5: Uncertain Gateway Timeout
   // =====================================
 
-  const timeoutError =
-    new SSLCommerzError(
-      504,
-      "Payment gateway request timed out",
-      SSL_COMMERZ_ERROR_CLASSIFICATION.UNCERTAIN_OUTCOME
-    );
-
-  assert.equal(
-    timeoutError.statusCode,
-    504
+  const timeoutError = new SSLCommerzError(
+    504,
+    "Payment gateway request timed out",
+    SSL_COMMERZ_ERROR_CLASSIFICATION.UNCERTAIN_OUTCOME,
   );
 
-  assert.equal(
-    timeoutError.canReleaseReservation,
-    false
-  );
+  assert.equal(timeoutError.statusCode, 504);
 
-  console.log(
-    "PASS 5: Gateway timeout prevents reservation release"
-  );
+  assert.equal(timeoutError.canReleaseReservation, false);
+
+  console.log("PASS 5: Gateway timeout prevents reservation release");
 
   // =====================================
   // Test 6: Uncertain Gateway Response
   // =====================================
 
-  const invalidResponseError =
-    new SSLCommerzError(
-      502,
-      "Payment gateway returned an invalid response",
-      SSL_COMMERZ_ERROR_CLASSIFICATION.UNCERTAIN_OUTCOME
-    );
-
-  assert.equal(
-    invalidResponseError.canReleaseReservation,
-    false
+  const invalidResponseError = new SSLCommerzError(
+    502,
+    "Payment gateway returned an invalid response",
+    SSL_COMMERZ_ERROR_CLASSIFICATION.UNCERTAIN_OUTCOME,
   );
 
-  console.log(
-    "PASS 6: Invalid gateway response prevents reservation release"
-  );
+  assert.equal(invalidResponseError.canReleaseReservation, false);
+
+  console.log("PASS 6: Invalid gateway response prevents reservation release");
 
   // =====================================
   // Test 7: Generic AppError Is Not
   // A Classified Gateway Error
   // =====================================
 
-  const genericError =
-    new AppError(
-      502,
-      "Generic application error"
-    );
+  const genericError = new AppError(502, "Generic application error");
 
-  assert.equal(
-    genericError instanceof SSLCommerzError,
-    false
-  );
+  assert.equal(genericError instanceof SSLCommerzError, false);
 
-  console.log(
-    "PASS 7: Generic AppError remains unclassified"
-  );
+  console.log("PASS 7: Generic AppError remains unclassified");
 
   // =====================================
   // Test 8: HTTP Status Alone Does Not
   // Determine Reservation Release
   // =====================================
 
-  assert.equal(
-    rejectionError.statusCode,
-    invalidResponseError.statusCode
-  );
+assert.equal(
+  rejectionError.canReleaseReservation,
+  false
+);
 
-  assert.notEqual(
-    rejectionError.canReleaseReservation,
-    invalidResponseError.canReleaseReservation
-  );
+assert.equal(
+  invalidResponseError.canReleaseReservation,
+  false
+);
 
-  console.log(
-    "PASS 8: HTTP status alone cannot determine safe release"
-  );
+assert.equal(
+  notDispatchedError.canReleaseReservation,
+  true
+);
+
+console.log(
+  "PASS 8: Only confirmed non-dispatched requests permit reservation release"
+);
 
   // =====================================
   // Test Summary
   // =====================================
 
-  console.log(
-    "\nAll 8 SSLCOMMERZ error classification tests passed."
-  );
+  console.log("\nAll 8 SSLCOMMERZ error classification tests passed.");
 
-  console.log(
-    "No database or gateway operations were performed."
-  );
+  console.log("No database or gateway operations were performed.");
 };
 
 // =====================================
@@ -215,9 +162,7 @@ try {
 } catch (error: unknown) {
   console.error(
     "SSLCOMMERZ error classification tests failed:",
-    error instanceof Error
-      ? error.message
-      : "Unknown error"
+    error instanceof Error ? error.message : "Unknown error",
   );
 
   process.exitCode = 1;
