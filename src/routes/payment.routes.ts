@@ -34,6 +34,70 @@ customerRouter.post(
 );
 
 // =====================================
+// Customer: Get Own Payment History
+// =====================================
+
+customerRouter.get(
+  "/",
+
+  requireAuth,
+
+  authorizeRoles(USER_ROLES.CUSTOMER),
+
+  PaymentController.getCustomerPayments
+);
+
+// =====================================
+// Customer: Get Own Payment Details
+// =====================================
+
+customerRouter.get(
+  "/:id",
+
+  requireAuth,
+
+  authorizeRoles(USER_ROLES.CUSTOMER),
+
+  PaymentController.getCustomerPaymentById
+);
+
+// =====================================
+// ADMIN PAYMENT ROUTER
+// =====================================
+
+const adminRouter = Router();
+
+// =====================================
+// Admin Authentication and Authorization
+// =====================================
+
+adminRouter.use(
+  requireAuth,
+
+  authorizeRoles(USER_ROLES.ADMIN)
+);
+
+// =====================================
+// Admin: Get All Payments
+// =====================================
+
+adminRouter.get(
+  "/",
+
+  PaymentController.getAdminPayments
+);
+
+// =====================================
+// Admin: Get Payment Details
+// =====================================
+
+adminRouter.get(
+  "/:id",
+
+  PaymentController.getAdminPaymentById
+);
+
+// =====================================
 // GATEWAY PAYMENT ROUTER
 // =====================================
 
@@ -85,6 +149,8 @@ gatewayRouter.post(
 
 export {
   customerRouter as customerPaymentRoutes,
+
+  adminRouter as adminPaymentRoutes,
 
   gatewayRouter as gatewayPaymentRoutes,
 };

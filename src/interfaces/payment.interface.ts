@@ -7,6 +7,10 @@ import type {
   PaymentAttemptStatus,
 } from "../constants/payment.js";
 
+import type {
+  IPaginationMeta,
+} from "./response.interface.js";
+
 // =====================================
 // Payment Type Exports
 // =====================================
@@ -115,4 +119,83 @@ export interface IPaymentInitiationResult {
   status: PaymentAttemptStatus;
 
   gatewayPageUrl: string;
+}
+
+// =====================================
+// Customer Payment Response
+// =====================================
+
+export interface ICustomerPaymentResponse {
+  paymentId: string;
+
+  requestId: string;
+
+  requestNumber: string;
+
+  amount: number;
+
+  currency: PaymentCurrency;
+
+  gateway: PaymentGateway;
+
+  paymentMethod: string;
+
+  transactionId: string;
+
+  status: PaymentAttemptStatus;
+
+  isVerified: boolean;
+
+  verifiedAt: Date | null;
+
+  paidAt: Date | null;
+
+  failedAt: Date | null;
+
+  cancelledAt: Date | null;
+
+  createdAt: Date;
+
+  updatedAt: Date;
+}
+
+// =====================================
+// Admin Payment Response
+// =====================================
+
+export interface IAdminPaymentResponse
+  extends ICustomerPaymentResponse {
+  customerId: string;
+
+  amountInMinorUnits: number;
+
+  sslBankTransactionId: string | null;
+
+  gatewayStatus: string | null;
+
+  riskLevel: string | null;
+
+  riskTitle: string | null;
+
+  failureReason: string;
+}
+
+// =====================================
+// Customer Payment List Result
+// =====================================
+
+export interface ICustomerPaymentListResult {
+  data: ICustomerPaymentResponse[];
+
+  meta: IPaginationMeta;
+}
+
+// =====================================
+// Admin Payment List Result
+// =====================================
+
+export interface IAdminPaymentListResult {
+  data: IAdminPaymentResponse[];
+
+  meta: IPaginationMeta;
 }

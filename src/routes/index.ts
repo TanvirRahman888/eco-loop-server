@@ -29,6 +29,7 @@ import {
 
 import {
   customerPaymentRoutes,
+  adminPaymentRoutes,
   gatewayPaymentRoutes,
 } from "./payment.routes.js";
 
@@ -172,6 +173,15 @@ router.use(
 router.use(
   "/payments",
   customerPaymentRoutes
+);
+
+// =====================================
+// Admin Payment Routes
+// =====================================
+
+router.use(
+  "/admin/payments",
+  adminPaymentRoutes
 );
 
 // =====================================
