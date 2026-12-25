@@ -1,13 +1,12 @@
 import { betterAuth } from "better-auth";
+
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
-import { jwt } from "better-auth/plugins";
+
+import { jwt, admin } from "better-auth/plugins";
 
 import config from "../config/env.js";
 
-import {
-  authClient,
-  authDb,
-} from "../config/authDb.js";
+import { authClient, authDb } from "../config/authDb.js";
 
 import {
   USER_ROLES,
@@ -16,13 +15,35 @@ import {
   ACCOUNT_STATUS_VALUES,
 } from "../constants/roles.js";
 
-import {
-  SESSION_CONFIG,
-} from "../constants/session.js";
+import { SESSION_CONFIG } from "../constants/session.js";
 
-import {
-  JWT_CONFIG,
-} from "../constants/jwt.js";
+import { JWT_CONFIG } from "../constants/jwt.js";
+
+import { AuthAdminAccess } from "./authAdminAccess.js";
+
+import { validateSessionAccount } from "../utils/validateSessionAccount.js";
+
+// =====================================
+// Disabled Public Administrator Paths
+// =====================================
+
+const disabledAdminPaths = [
+  "/admin/create-user",
+  "/admin/get-user",
+  "/admin/list-users",
+  "/admin/update-user",
+  "/admin/set-role",
+  "/admin/ban-user",
+  "/admin/unban-user",
+  "/admin/remove-user",
+  "/admin/set-user-password",
+  "/admin/list-user-sessions",
+  "/admin/revoke-user-session",
+  "/admin/revoke-user-sessions",
+  "/admin/impersonate-user",
+  "/admin/stop-impersonating",
+  "/admin/has-permission",
+];
 
 // =====================================
 // Better Auth Configuration
@@ -37,22 +58,23 @@ export const auth = betterAuth({
 
   secret: config.betterAuthSecret,
 
+  disabledPaths: disabledAdminPaths,
+
   // =====================================
   // MongoDB Database Adapter
   // =====================================
 
   database: mongodbAdapter(authDb, {
     client: authClient,
+
+    transaction: true,
   }),
 
   // =====================================
   // Trusted Origins
   // =====================================
 
-  trustedOrigins: [
-    config.clientUrl,
-    config.betterAuthUrl,
-  ],
+  trustedOrigins: [config.clientUrl, config.betterAuthUrl],
 
   // =====================================
   // Email and Password Authentication
@@ -108,6 +130,16 @@ export const auth = betterAuth({
         input: false,
       },
 
+      sessionGeneration: {
+        type: "number",
+
+        required: false,
+
+        defaultValue: 0,
+
+        input: false,
+      },
+
       phone: {
         type: "string",
 
@@ -127,6 +159,40 @@ export const auth = betterAuth({
   },
 
   // =====================================
+  // Authentication Database Hooks
+  // =====================================
+
+  databaseHooks: {
+    session: {
+      create: {
+        before: async (session, context) => {
+          if (!context) {
+            return false;
+          }
+
+          const generation = await validateSessionAccount(
+            session.userId,
+
+            context.context.adapter,
+          );
+
+          if (generation === null) {
+            return false;
+          }
+
+          return {
+            data: {
+              ...session,
+
+              sessionGeneration: generation,
+            },
+          };
+        },
+      },
+    },
+  },
+
+  // =====================================
   // Session Management
   // =====================================
 
@@ -140,6 +206,18 @@ export const auth = betterAuth({
     cookieCache: {
       enabled: false,
     },
+
+    additionalFields: {
+      sessionGeneration: {
+        type: "number",
+
+        required: false,
+
+        defaultValue: 0,
+
+        input: false,
+      },
+    },
   },
 
   // =====================================
@@ -149,8 +227,7 @@ export const auth = betterAuth({
   advanced: {
     cookiePrefix: SESSION_CONFIG.COOKIE_PREFIX,
 
-    useSecureCookies:
-      config.nodeEnv === "production",
+    useSecureCookies: config.nodeEnv === "production",
 
     defaultCookieAttributes: {
       httpOnly: true,
@@ -164,10 +241,20 @@ export const auth = betterAuth({
   },
 
   // =====================================
-  // JWT Plugin
+  // Authentication Plugins
   // =====================================
 
   plugins: [
+    admin({
+      defaultRole: USER_ROLES.CUSTOMER,
+
+      adminRoles: [USER_ROLES.ADMIN],
+
+      ac: AuthAdminAccess.accessControl,
+
+      roles: AuthAdminAccess.roles,
+    }),
+
     jwt({
       jwks: {
         keyPairConfig: {
@@ -204,8 +291,6 @@ export const auth = betterAuth({
 // Inferred Authentication Types
 // =====================================
 
-export type AuthSession =
-  typeof auth.$Infer.Session;
+export type AuthSession = typeof auth.$Infer.Session;
 
-export type AuthUser =
-  AuthSession["user"];
+export type AuthUser = AuthSession["user"];

@@ -2,24 +2,17 @@ import { ObjectId } from "mongodb";
 
 import { authDb } from "../config/authDb.js";
 
-import {
-  ACCOUNT_STATUS,
-  USER_ROLE_VALUES,
-} from "../constants/roles.js";
+import { ACCOUNT_STATUS, USER_ROLE_VALUES } from "../constants/roles.js";
 
-import type {
-  UserRole,
-} from "../constants/roles.js";
+import type { UserRole } from "../constants/roles.js";
 
-import type {
-  IJwtPayload,
-} from "../interfaces/jwt.interface.js";
+import type { IJwtPayload } from "../interfaces/jwt.interface.js";
 
-import type {
-  IAuthenticatedUser,
-} from "../interfaces/auth.interface.js";
+import type { IAuthenticatedUser } from "../interfaces/auth.interface.js";
 
 import AppError from "../utils/AppError.js";
+
+import { normalizeSessionGeneration } from "../utils/sessionGeneration.js";
 
 // =====================================
 // Database Document Interfaces
@@ -27,25 +20,33 @@ import AppError from "../utils/AppError.js";
 
 interface IAuthSessionDocument {
   _id: ObjectId | string;
+
   userId: ObjectId | string;
+
   expiresAt: Date;
+
+  sessionGeneration?: number;
 }
 
 interface IAuthUserDocument {
   _id: ObjectId | string;
+
   name: string;
+
   email: string;
+
   role: string;
+
   accountStatus: string;
+
+  sessionGeneration?: number;
 }
 
 // =====================================
 // Convert Authentication ID
 // =====================================
 
-const getDatabaseIds = (
-  id: string
-): (ObjectId | string)[] => {
+const getDatabaseIds = (id: string): (ObjectId | string)[] => {
   if (ObjectId.isValid(id)) {
     return [id, new ObjectId(id)];
   }
@@ -57,12 +58,8 @@ const getDatabaseIds = (
 // Validate User Role
 // =====================================
 
-const isValidRole = (
-  role: unknown
-): role is UserRole => {
-  return USER_ROLE_VALUES.some(
-    (value) => value === role
-  );
+const isValidRole = (role: unknown): role is UserRole => {
+  return USER_ROLE_VALUES.some((value) => value === role);
 };
 
 // =====================================
@@ -70,17 +67,11 @@ const isValidRole = (
 // =====================================
 
 const validateAuthenticatedUser = async (
-  payload: IJwtPayload
+  payload: IJwtPayload,
 ): Promise<IAuthenticatedUser> => {
-  const sessions =
-    authDb.collection<IAuthSessionDocument>(
-      "session"
-    );
+  const sessions = authDb.collection<IAuthSessionDocument>("session");
 
-  const users =
-    authDb.collection<IAuthUserDocument>(
-      "user"
-    );
+  const users = authDb.collection<IAuthUserDocument>("user");
 
   // Find the session associated with the JWT
   const session = await sessions.findOne({
@@ -91,20 +82,12 @@ const validateAuthenticatedUser = async (
 
   // Check whether the session exists
   if (!session) {
-    throw new AppError(
-      401,
-      "Session is invalid or has been revoked"
-    );
+    throw new AppError(401, "Session is invalid or has been revoked");
   }
 
   // Verify session ownership
-  if (
-    String(session.userId) !== payload.userId
-  ) {
-    throw new AppError(
-      401,
-      "Invalid session ownership"
-    );
+  if (String(session.userId) !== payload.userId) {
+    throw new AppError(401, "Invalid session ownership");
   }
 
   // Check session expiration
@@ -113,10 +96,7 @@ const validateAuthenticatedUser = async (
     !Number.isFinite(session.expiresAt.getTime()) ||
     session.expiresAt.getTime() <= Date.now()
   ) {
-    throw new AppError(
-      401,
-      "Session has expired"
-    );
+    throw new AppError(401, "Session has expired");
   }
 
   // Retrieve current user information
@@ -128,29 +108,43 @@ const validateAuthenticatedUser = async (
 
   // Check whether the user exists
   if (!user) {
-    throw new AppError(
-      401,
-      "User no longer exists"
-    );
+    throw new AppError(401, "User no longer exists");
   }
 
   // Check account status
-  if (
-    user.accountStatus !== ACCOUNT_STATUS.ACTIVE
-  ) {
-    throw new AppError(
-      403,
-      "Your account is inactive"
-    );
+  if (user.accountStatus !== ACCOUNT_STATUS.ACTIVE) {
+    throw new AppError(403, "Your account is inactive");
   }
 
   // Check current user role
   if (!isValidRole(user.role)) {
-    throw new AppError(
-      403,
-      "Invalid user role"
-    );
+    throw new AppError(403, "Invalid user role");
   }
+
+  // =====================================
+// Verify Session Generation
+// =====================================
+
+const accountGeneration =
+  normalizeSessionGeneration(
+    user.sessionGeneration
+  );
+
+const sessionGeneration =
+  normalizeSessionGeneration(
+    session.sessionGeneration
+  );
+
+if (
+  accountGeneration === null ||
+  sessionGeneration === null ||
+  accountGeneration !== sessionGeneration
+) {
+  throw new AppError(
+    401,
+    "Session has been revoked. Please sign in again."
+  );
+}
 
   // Return current authenticated user
   return {

@@ -40,6 +40,10 @@ import AppError from "../utils/AppError.js";
 
 import SSLCommerzError from "../utils/SSLCommerzError.js";
 
+import { lockUserAccount } from "../utils/lockUserAccount.js";
+
+import { USER_ROLES } from "../constants/roles.js";
+
 // =====================================
 // Find Customer-Owned Collection Request
 // =====================================
@@ -161,7 +165,6 @@ const validatePaymentAmount = (request: ICollectionRequest): number => {
 // Prevent Existing Active or Paid Payment
 // =====================================
 
-
 const ensureNoActivePayment = async (
   requestId: string,
   session?: ClientSession,
@@ -174,10 +177,7 @@ const ensureNoActivePayment = async (
     requestId,
 
     status: {
-      $in: [
-        PAYMENT_ATTEMPT_STATUS.PENDING,
-        PAYMENT_ATTEMPT_STATUS.PAID,
-      ],
+      $in: [PAYMENT_ATTEMPT_STATUS.PENDING, PAYMENT_ATTEMPT_STATUS.PAID],
     },
   }).select("status");
 
@@ -185,23 +185,19 @@ const ensureNoActivePayment = async (
     activePaymentQuery.session(session);
   }
 
-  const existingPayment =
-    await activePaymentQuery.exec();
+  const existingPayment = await activePaymentQuery.exec();
 
   if (existingPayment) {
-    if (
-      existingPayment.status ===
-      PAYMENT_ATTEMPT_STATUS.PAID
-    ) {
+    if (existingPayment.status === PAYMENT_ATTEMPT_STATUS.PAID) {
       throw new AppError(
         409,
-        "A successful payment already exists for this collection request"
+        "A successful payment already exists for this collection request",
       );
     }
 
     throw new AppError(
       409,
-      "An active payment attempt already exists for this collection request"
+      "An active payment attempt already exists for this collection request",
     );
   }
 
@@ -212,14 +208,12 @@ const ensureNoActivePayment = async (
   const unsafeFailureQuery = Payment.exists({
     requestId,
 
-    status:
-      PAYMENT_ATTEMPT_STATUS.FAILED,
+    status: PAYMENT_ATTEMPT_STATUS.FAILED,
 
     $or: [
       {
         failureReason: {
-          $ne:
-            PAYMENT_FAILURE_REASON.GATEWAY_INITIATION_FAILED,
+          $ne: PAYMENT_FAILURE_REASON.GATEWAY_INITIATION_FAILED,
         },
       },
 
@@ -287,17 +281,15 @@ const ensureNoActivePayment = async (
     unsafeFailureQuery.session(session);
   }
 
-  const unsafeFailure =
-    await unsafeFailureQuery.exec();
+  const unsafeFailure = await unsafeFailureQuery.exec();
 
   if (unsafeFailure) {
     throw new AppError(
       409,
-      "A previous payment attempt requires reconciliation before retrying"
+      "A previous payment attempt requires reconciliation before retrying",
     );
   }
 };
-
 
 // =====================================
 // Prepare Gateway Session Information
@@ -407,8 +399,36 @@ const reservePaymentAttempt = async (
   try {
     const reservation = await session.withTransaction(
       async () => {
-        const { request, amount, amountInMinorUnits, sessionInput } =
-          await checkPaymentEligibility(customerId, input, session);
+        // Prevent concurrent customer deactivation
+        // during payment reservation.
+
+        await lockUserAccount(
+          customerId,
+
+          session,
+
+          {
+            requiredRole: USER_ROLES.CUSTOMER,
+
+            activeOnly: true,
+          },
+        );
+
+        const {
+          request,
+
+          amount,
+
+          amountInMinorUnits,
+
+          sessionInput,
+        } = await checkPaymentEligibility(
+          customerId,
+
+          input,
+
+          session,
+        );
 
         // Create pending payment
 
@@ -543,7 +563,6 @@ const reservePaymentAttempt = async (
 
 type PaymentReservation = Awaited<ReturnType<typeof reservePaymentAttempt>>;
 
-
 // =====================================
 // Atomically Mark Payment Initiation
 // As Failed
@@ -551,28 +570,21 @@ type PaymentReservation = Awaited<ReturnType<typeof reservePaymentAttempt>>;
 
 const markPaymentInitiationFailed = async (
   reservation: PaymentReservation,
-  error: SSLCommerzError
+  error: SSLCommerzError,
 ): Promise<void> => {
   // =====================================
   // Verify Safe Failure Classification
   // =====================================
 
-  if (
-    !(error instanceof SSLCommerzError) ||
-    !error.canReleaseReservation
-  ) {
-    throw new AppError(
-      409,
-      "Payment reservation cannot be safely released"
-    );
+  if (!(error instanceof SSLCommerzError) || !error.canReleaseReservation) {
+    throw new AppError(409, "Payment reservation cannot be safely released");
   }
 
   // =====================================
   // Start MongoDB Transaction
   // =====================================
 
-  const session =
-    await mongoose.startSession();
+  const session = await mongoose.startSession();
 
   try {
     await session.withTransaction(
@@ -581,45 +593,39 @@ const markPaymentInitiationFailed = async (
         // Find Reserved Pending Payment
         // =====================================
 
-        const payment =
-          await Payment.findOne({
-            _id: reservation.paymentId,
+        const payment = await Payment.findOne({
+          _id: reservation.paymentId,
 
-            requestId:
-              reservation.requestId,
+          requestId: reservation.requestId,
 
-            customerId:
-              reservation.customerId,
+          customerId: reservation.customerId,
 
-            transactionId:
-              reservation.transactionId,
+          transactionId: reservation.transactionId,
 
-            gateway:
-              PAYMENT_GATEWAY.SSLCOMMERZ,
+          gateway: PAYMENT_GATEWAY.SSLCOMMERZ,
 
-            status:
-              PAYMENT_ATTEMPT_STATUS.PENDING,
+          status: PAYMENT_ATTEMPT_STATUS.PENDING,
 
-            isVerified: false,
+          isVerified: false,
 
-            verifiedAt: null,
+          verifiedAt: null,
 
-            paidAt: null,
+          paidAt: null,
 
-            failedAt: null,
+          failedAt: null,
 
-            cancelledAt: null,
+          cancelledAt: null,
 
-            sslSessionKey: null,
+          sslSessionKey: null,
 
-            sslValidationId: null,
+          sslValidationId: null,
 
-            sslBankTransactionId: null,
+          sslBankTransactionId: null,
 
-            gatewayPageUrl: null,
+          gatewayPageUrl: null,
 
-            gatewayStatus: null,
-          }).session(session);
+          gatewayStatus: null,
+        }).session(session);
 
         // =====================================
         // Protect Changed Payment Records
@@ -628,7 +634,7 @@ const markPaymentInitiationFailed = async (
         if (!payment) {
           throw new AppError(
             409,
-            "Payment attempt cannot be safely marked as failed"
+            "Payment attempt cannot be safely marked as failed",
           );
         }
 
@@ -636,11 +642,9 @@ const markPaymentInitiationFailed = async (
         // Update Payment Failure Information
         // =====================================
 
-        payment.status =
-          PAYMENT_ATTEMPT_STATUS.FAILED;
+        payment.status = PAYMENT_ATTEMPT_STATUS.FAILED;
 
-        payment.failedAt =
-          new Date();
+        payment.failedAt = new Date();
 
         payment.failureReason =
           PAYMENT_FAILURE_REASON.GATEWAY_INITIATION_FAILED;
@@ -657,44 +661,35 @@ const markPaymentInitiationFailed = async (
         // Payment Reservation
         // =====================================
 
-        const updateResult =
-          await CollectionRequest.updateOne(
-            {
-              _id:
-                reservation.requestId,
+        const updateResult = await CollectionRequest.updateOne(
+          {
+            _id: reservation.requestId,
 
-              customerId:
-                reservation.customerId,
+            customerId: reservation.customerId,
 
-              requestNumber:
-                reservation.requestNumber,
+            requestNumber: reservation.requestNumber,
 
-              status:
-                REQUEST_STATUS.AWAITING_PAYMENT,
+            status: REQUEST_STATUS.AWAITING_PAYMENT,
 
-              paymentStatus:
-                PAYMENT_STATUS.PENDING,
+            paymentStatus: PAYMENT_STATUS.PENDING,
 
-              "pricing.finalFee":
-                reservation.amount,
+            "pricing.finalFee": reservation.amount,
 
-              "pricing.currency":
-                reservation.currency,
+            "pricing.currency": reservation.currency,
+          },
+
+          {
+            $set: {
+              paymentStatus: PAYMENT_STATUS.FAILED,
             },
+          },
 
-            {
-              $set: {
-                paymentStatus:
-                  PAYMENT_STATUS.FAILED,
-              },
-            },
+          {
+            session,
 
-            {
-              session,
-
-              runValidators: true,
-            }
-          );
+            runValidators: true,
+          },
+        );
 
         // =====================================
         // Verify Collection Request Update
@@ -706,7 +701,7 @@ const markPaymentInitiationFailed = async (
         ) {
           throw new AppError(
             409,
-            "Collection request changed during payment failure handling"
+            "Collection request changed during payment failure handling",
           );
         }
 
@@ -724,7 +719,7 @@ const markPaymentInitiationFailed = async (
         },
 
         readPreference: "primary",
-      }
+      },
     );
   } finally {
     // Always release MongoDB session.
@@ -732,7 +727,6 @@ const markPaymentInitiationFailed = async (
     await session.endSession();
   }
 };
-
 
 // =====================================
 // Persist Gateway Session Information
@@ -837,48 +831,36 @@ const persistGatewaySession = async (
 
 const initiatePayment = async (
   customerId: string,
-  input: InitiatePaymentInput
+  input: InitiatePaymentInput,
 ): Promise<IPaymentInitiationResult> => {
   // =====================================
   // Phase 1: Reserve Payment Attempt
   // =====================================
 
-  const reservation =
-    await reservePaymentAttempt(
-      customerId,
-      input
-    );
+  const reservation = await reservePaymentAttempt(customerId, input);
 
   // =====================================
   // Phase 2: Create Gateway Session
   // =====================================
 
-  let gatewaySession:
-    ISSLCommerzSessionResult;
+  let gatewaySession: ISSLCommerzSessionResult;
 
   try {
-    gatewaySession =
-      await SSLCommerzService.createSession(
-        reservation.sessionInput
-      );
+    gatewaySession = await SSLCommerzService.createSession(
+      reservation.sessionInput,
+    );
   } catch (error: unknown) {
     // =====================================
     // Handle Confirmed Safe Failures
     // =====================================
 
-    if (
-      error instanceof SSLCommerzError &&
-      error.canReleaseReservation
-    ) {
+    if (error instanceof SSLCommerzError && error.canReleaseReservation) {
       try {
         // Atomically mark both Payment and
         // CollectionRequest payment status
         // as FAILED.
 
-        await markPaymentInitiationFailed(
-          reservation,
-          error
-        );
+        await markPaymentInitiationFailed(reservation, error);
       } catch {
         // =====================================
         // Handle Failure Recovery Errors
@@ -894,7 +876,7 @@ const initiatePayment = async (
 
         throw new AppError(
           500,
-          "Unable to confirm payment initiation failure recovery"
+          "Unable to confirm payment initiation failure recovery",
         );
       }
     }
@@ -927,11 +909,7 @@ const initiatePayment = async (
   // the reservation must not be released
   // through initiation failure handling.
 
-  const result =
-    await persistGatewaySession(
-      reservation,
-      gatewaySession
-    );
+  const result = await persistGatewaySession(reservation, gatewaySession);
 
   // =====================================
   // Return Payment Initiation Result
@@ -939,7 +917,6 @@ const initiatePayment = async (
 
   return result;
 };
-
 
 // =====================================
 // Export Payment Service

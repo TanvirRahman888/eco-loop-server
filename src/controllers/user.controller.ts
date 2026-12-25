@@ -1,4 +1,7 @@
-import type { RequestHandler } from "express";
+
+import type {
+  RequestHandler,
+} from "express";
 
 import AppError from "../utils/AppError.js";
 
@@ -22,12 +25,41 @@ const getMe: RequestHandler = (
     return;
   }
 
+  const {
+    userId,
+    email,
+    name,
+    role,
+    accountStatus,
+  } = req.user;
+
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store, max-age=0"
+  );
+
+  res.setHeader(
+    "Pragma",
+    "no-cache"
+  );
+
   res.status(200).json({
     success: true,
 
-    message: "User profile retrieved successfully",
+    message:
+      "User profile retrieved successfully",
 
-    data: req.user,
+    data: {
+      userId,
+
+      email,
+
+      name,
+
+      role,
+
+      accountStatus,
+    },
   });
 };
 
@@ -113,8 +145,12 @@ const managementTest: RequestHandler = (
 
 export const UserController = {
   getMe,
+
   customerTest,
+
   operatorTest,
+
   adminTest,
+
   managementTest,
 };

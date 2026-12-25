@@ -40,6 +40,12 @@ import {
   customerDashboardRoutes,
 } from "./dashboard.routes.js";
 
+import {
+  adminUserManagementRoutes,
+
+  adminOperatorManagementRoutes,
+} from "./userManagement.routes.js";
+
 const router = Router();
 
 // =====================================
@@ -220,6 +226,26 @@ router.use(
   "/customer/dashboard",
 
   customerDashboardRoutes
+);
+
+// =====================================
+// Administrator User Management Routes
+// =====================================
+
+router.use(
+  "/admin/users",
+
+  adminUserManagementRoutes
+);
+
+// =====================================
+// Administrator Operator Management Routes
+// =====================================
+
+router.use(
+  "/admin/operators",
+
+  adminOperatorManagementRoutes
 );
 
 // =====================================

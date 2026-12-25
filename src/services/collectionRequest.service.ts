@@ -6,14 +6,9 @@ import WasteCategory from "../models/WasteCategory.js";
 
 import ServiceArea from "../models/ServiceArea.js";
 
-import {
-  USER_ROLES,
-  ACCOUNT_STATUS,
-} from "../constants/roles.js";
+import { USER_ROLES, ACCOUNT_STATUS } from "../constants/roles.js";
 
-import type {
-  UserRole,
-} from "../constants/roles.js";
+import type { UserRole } from "../constants/roles.js";
 
 import {
   REQUEST_STATUS,
@@ -29,9 +24,7 @@ import type {
   ProcessingStatus,
 } from "../constants/statuses.js";
 
-import type {
-  IAuthenticatedUser,
-} from "../interfaces/auth.interface.js";
+import type { IAuthenticatedUser } from "../interfaces/auth.interface.js";
 
 import type {
   ICollectionRequest,
@@ -39,9 +32,7 @@ import type {
   IOperatorSnapshot,
 } from "../interfaces/collectionRequest.interface.js";
 
-import type {
-  IPaginationMeta,
-} from "../interfaces/response.interface.js";
+import type { IPaginationMeta } from "../interfaces/response.interface.js";
 
 import type {
   CreateCollectionRequestInput,
@@ -59,23 +50,17 @@ import type {
 
 import AppError from "../utils/AppError.js";
 
-import {
-  CollectionFee,
-} from "../utils/collectionFee.js";
+import { CollectionFee } from "../utils/collectionFee.js";
 
 import generateRequestNumber from "../utils/generateRequestNumber.js";
 
-import {
-  UserLookupService,
-} from "./userLookup.service.js";
+import { UserLookupService } from "./userLookup.service.js";
 
-import {
-  withTransaction,
-} from "../utils/withTransaction.js";
+import { withTransaction } from "../utils/withTransaction.js";
 
-import {
-  CollectionRequestNotificationService,
-} from "./collectionRequestNotification.service.js";
+import { CollectionRequestNotificationService } from "./collectionRequestNotification.service.js";
+
+import { lockUserAccount } from "../utils/lockUserAccount.js";
 
 // =====================================
 // Collection Request Configuration
@@ -91,11 +76,10 @@ const BANGLADESH_UTC_OFFSET = "+06:00";
 // Operator Assignment Statuses
 // =====================================
 
-const REASSIGNABLE_REQUEST_STATUSES:
-  readonly RequestStatus[] = [
-    REQUEST_STATUS.APPROVED,
-    REQUEST_STATUS.SCHEDULED,
-  ];
+const REASSIGNABLE_REQUEST_STATUSES: readonly RequestStatus[] = [
+  REQUEST_STATUS.APPROVED,
+  REQUEST_STATUS.SCHEDULED,
+];
 
 // =====================================
 // Collection Request Query Types
@@ -112,8 +96,7 @@ interface IRequestOwnershipFilter {
   operatorId?: string;
 }
 
-interface IRequestFilter
-  extends IRequestOwnershipFilter {
+interface IRequestFilter extends IRequestOwnershipFilter {
   _id?: Types.ObjectId;
 
   status?:
@@ -137,10 +120,7 @@ interface IRequestFilter
 // Collection Request Sort Field Mapping
 // =====================================
 
-const SORT_FIELD_MAP: Record<
-  CollectionRequestListQuery["sortBy"],
-  string
-> = {
+const SORT_FIELD_MAP: Record<CollectionRequestListQuery["sortBy"], string> = {
   createdAt: "createdAt",
 
   updatedAt: "updatedAt",
@@ -158,22 +138,11 @@ const SORT_FIELD_MAP: Record<
 // Convert Bangladesh Calendar Date
 // =====================================
 
-const toPickupDate = (
-  date: string
-): Date => {
-  const pickupDate = new Date(
-    `${date}T00:00:00${BANGLADESH_UTC_OFFSET}`
-  );
+const toPickupDate = (date: string): Date => {
+  const pickupDate = new Date(`${date}T00:00:00${BANGLADESH_UTC_OFFSET}`);
 
-  if (
-    !Number.isFinite(
-      pickupDate.getTime()
-    )
-  ) {
-    throw new AppError(
-      400,
-      "Invalid pickup date"
-    );
+  if (!Number.isFinite(pickupDate.getTime())) {
+    throw new AppError(400, "Invalid pickup date");
   }
 
   return pickupDate;
@@ -186,22 +155,16 @@ const toPickupDate = (
 const validateUserRole = (
   user: IAuthenticatedUser,
 
-  requiredRole: UserRole
+  requiredRole: UserRole,
 ): void => {
-  if (
-    user.accountStatus !==
-    ACCOUNT_STATUS.ACTIVE
-  ) {
-    throw new AppError(
-      403,
-      "Your account is inactive"
-    );
+  if (user.accountStatus !== ACCOUNT_STATUS.ACTIVE) {
+    throw new AppError(403, "Your account is inactive");
   }
 
   if (user.role !== requiredRole) {
     throw new AppError(
       403,
-      "You do not have permission to perform this operation"
+      "You do not have permission to perform this operation",
     );
   }
 };
@@ -210,27 +173,13 @@ const validateUserRole = (
 // Validate Customer Account
 // =====================================
 
-const validateCustomerAccount = (
-  customer: IAuthenticatedUser
-): void => {
-  if (
-    customer.role !==
-    USER_ROLES.CUSTOMER
-  ) {
-    throw new AppError(
-      403,
-      "Only customers can create collection requests"
-    );
+const validateCustomerAccount = (customer: IAuthenticatedUser): void => {
+  if (customer.role !== USER_ROLES.CUSTOMER) {
+    throw new AppError(403, "Only customers can create collection requests");
   }
 
-  if (
-    customer.accountStatus !==
-    ACCOUNT_STATUS.ACTIVE
-  ) {
-    throw new AppError(
-      403,
-      "Your account is inactive"
-    );
+  if (customer.accountStatus !== ACCOUNT_STATUS.ACTIVE) {
+    throw new AppError(403, "Your account is inactive");
   }
 };
 
@@ -238,35 +187,19 @@ const validateCustomerAccount = (
 // Escape Regular Expression Characters
 // =====================================
 
-const escapeRegex = (
-  value: string
-): string =>
-  value.replace(
-    /[.*+?^${}()|[\]\\]/g,
-    "\\$&"
-  );
+const escapeRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // =====================================
 // Convert Collection Request ID
 // =====================================
 
-const toRequestObjectId = (
-  requestId: string
-): Types.ObjectId => {
-  if (
-    !/^[a-fA-F0-9]{24}$/.test(
-      requestId
-    )
-  ) {
-    throw new AppError(
-      400,
-      "Invalid collection request ID"
-    );
+const toRequestObjectId = (requestId: string): Types.ObjectId => {
+  if (!/^[a-fA-F0-9]{24}$/.test(requestId)) {
+    throw new AppError(400, "Invalid collection request ID");
   }
 
-  return new Types.ObjectId(
-    requestId
-  );
+  return new Types.ObjectId(requestId);
 };
 
 // =====================================
@@ -276,21 +209,14 @@ const toRequestObjectId = (
 const validateRequestStatusTransition = (
   currentStatus: RequestStatus,
 
-  nextStatus: RequestStatus
+  nextStatus: RequestStatus,
 ): void => {
-  const allowedTransitions =
-    REQUEST_STATUS_TRANSITIONS[
-      currentStatus
-    ];
+  const allowedTransitions = REQUEST_STATUS_TRANSITIONS[currentStatus];
 
-  if (
-    !allowedTransitions.includes(
-      nextStatus
-    )
-  ) {
+  if (!allowedTransitions.includes(nextStatus)) {
     throw new AppError(
       409,
-      `Collection request cannot transition from ${currentStatus} to ${nextStatus}`
+      `Collection request cannot transition from ${currentStatus} to ${nextStatus}`,
     );
   }
 };
@@ -299,16 +225,11 @@ const validateRequestStatusTransition = (
 // Validate Unpaid Request
 // =====================================
 
-const validateUnpaidRequest = (
-  paymentStatus: PaymentStatus
-): void => {
-  if (
-    paymentStatus !==
-    PAYMENT_STATUS.UNPAID
-  ) {
+const validateUnpaidRequest = (paymentStatus: PaymentStatus): void => {
+  if (paymentStatus !== PAYMENT_STATUS.UNPAID) {
     throw new AppError(
       409,
-      "Operation is not allowed in the current payment status"
+      "Operation is not allowed in the current payment status",
     );
   }
 };
@@ -317,29 +238,24 @@ const validateUnpaidRequest = (
 // Handle Concurrent Request Conflict
 // =====================================
 
-const throwRequestUpdateConflict =
-  (): never => {
-    throw new AppError(
-      409,
-      "Collection request has changed. Please refresh and try again."
-    );
-  };
+const throwRequestUpdateConflict = (): never => {
+  throw new AppError(
+    409,
+    "Collection request has changed. Please refresh and try again.",
+  );
+};
 
 // =====================================
 // Build Trusted Operator Assignment
 // =====================================
 
 const buildOperatorAssignment = async (
-  operatorId: string
+  operatorId: string,
 ): Promise<{
   operatorId: string;
   operator: IOperatorSnapshot;
 }> => {
-  const operator =
-    await UserLookupService
-      .getActiveOperatorById(
-        operatorId
-      );
+  const operator = await UserLookupService.getActiveOperatorById(operatorId);
 
   const snapshot: IOperatorSnapshot = {
     name: operator.name,
@@ -361,60 +277,39 @@ const buildOperatorAssignment = async (
 // =====================================
 
 const buildWasteItems = async (
-  items: CreateCollectionRequestInput["items"]
+  items: CreateCollectionRequestInput["items"],
 ): Promise<IWasteItem[]> => {
-  const categoryIds = items.map(
-    (item) =>
-      new Types.ObjectId(
-        item.categoryId
-      )
-  );
+  const categoryIds = items.map((item) => new Types.ObjectId(item.categoryId));
 
-  const categories = await WasteCategory
-    .find({
-      _id: {
-        $in: categoryIds,
-      },
-    })
-    .select(
-      "_id name image pricePerKg isActive"
-    )
+  const categories = await WasteCategory.find({
+    _id: {
+      $in: categoryIds,
+    },
+  })
+    .select("_id name image pricePerKg isActive")
     .lean()
     .exec();
 
   const categoryMap = new Map(
-    categories.map((category) => [
-      category._id.toString(),
-
-      category,
-    ])
+    categories.map((category) => [category._id.toString(), category]),
   );
 
   return items.map((item) => {
-    const category = categoryMap.get(
-      item.categoryId
-    );
+    const category = categoryMap.get(item.categoryId);
 
     if (!category) {
-      throw new AppError(
-        400,
-        `Waste category not found: ${item.categoryId}`
-      );
+      throw new AppError(400, `Waste category not found: ${item.categoryId}`);
     }
 
     if (!category.isActive) {
-      throw new AppError(
-        400,
-        `Waste category is inactive: ${category.name}`
-      );
+      throw new AppError(400, `Waste category is inactive: ${category.name}`);
     }
 
-    const estimatedFee =
-      CollectionFee.calculateItemFee(
-        item.estimatedWeight,
+    const estimatedFee = CollectionFee.calculateItemFee(
+      item.estimatedWeight,
 
-        category.pricePerKg
-      );
+      category.pricePerKg,
+    );
 
     const wasteItem: IWasteItem = {
       categoryId: category._id,
@@ -425,8 +320,7 @@ const buildWasteItems = async (
 
       pricePerKg: category.pricePerKg,
 
-      estimatedWeight:
-        item.estimatedWeight,
+      estimatedWeight: item.estimatedWeight,
 
       actualWeight: null,
 
@@ -449,8 +343,7 @@ const buildWasteItems = async (
 
         notes: "",
 
-        status:
-          PROCESSING_STATUS.PENDING,
+        status: PROCESSING_STATUS.PENDING,
 
         processedAt: null,
       },
@@ -464,27 +357,18 @@ const buildWasteItems = async (
 // Retrieve Active Service Area
 // =====================================
 
-const getActiveServiceArea = async (
-  areaId: string
-) => {
-  const serviceArea = await ServiceArea
-    .findById(areaId)
+const getActiveServiceArea = async (areaId: string) => {
+  const serviceArea = await ServiceArea.findById(areaId)
     .select("_id name city isActive")
     .lean()
     .exec();
 
   if (!serviceArea) {
-    throw new AppError(
-      400,
-      "Selected service area not found"
-    );
+    throw new AppError(400, "Selected service area not found");
   }
 
   if (!serviceArea.isActive) {
-    throw new AppError(
-      400,
-      "Selected service area is inactive"
-    );
+    throw new AppError(400, "Selected service area is inactive");
   }
 
   return serviceArea;
@@ -494,28 +378,17 @@ const getActiveServiceArea = async (
 // Detect Duplicate Request Number
 // =====================================
 
-const isDuplicateRequestNumberError = (
-  error: unknown
-): boolean => {
-  if (
-    typeof error !== "object" ||
-    error === null
-  ) {
+const isDuplicateRequestNumberError = (error: unknown): boolean => {
+  if (typeof error !== "object" || error === null) {
     return false;
   }
 
   const databaseError = error as {
     code?: number;
 
-    keyPattern?: Record<
-      string,
-      unknown
-    >;
+    keyPattern?: Record<string, unknown>;
 
-    keyValue?: Record<
-      string,
-      unknown
-    >;
+    keyValue?: Record<string, unknown>;
   };
 
   if (databaseError.code !== 11000) {
@@ -525,11 +398,11 @@ const isDuplicateRequestNumberError = (
   return (
     Object.prototype.hasOwnProperty.call(
       databaseError.keyPattern ?? {},
-      "requestNumber"
+      "requestNumber",
     ) ||
     Object.prototype.hasOwnProperty.call(
       databaseError.keyValue ?? {},
-      "requestNumber"
+      "requestNumber",
     )
   );
 };
@@ -538,87 +411,75 @@ const isDuplicateRequestNumberError = (
 // Collection Request Creation Data
 // =====================================
 
-type CollectionRequestCreationData =
-  Omit<
-    ICollectionRequest,
-    | "requestNumber"
-    | "createdAt"
-    | "updatedAt"
-  >;
+type CollectionRequestCreationData = Omit<
+  ICollectionRequest,
+  "requestNumber" | "createdAt" | "updatedAt"
+>;
 
 // =====================================
 // Save Request With Collision Retry
 // =====================================
 
-const saveCollectionRequest = async (
-  data: CollectionRequestCreationData
-) => {
+const saveCollectionRequest = async (data: CollectionRequestCreationData) => {
   // Resolve active administrator IDs
   // before starting the transaction.
 
-  const adminIds =
-    await UserLookupService
-      .getActiveAdminIds();
+  const adminIds = await UserLookupService.getActiveAdminIds();
 
-  for (
-    let attempt = 1;
-    attempt <= MAX_REQUEST_NUMBER_ATTEMPTS;
-    attempt++
-  ) {
-    const requestNumber =
-      generateRequestNumber();
+  for (let attempt = 1; attempt <= MAX_REQUEST_NUMBER_ATTEMPTS; attempt++) {
+    const requestNumber = generateRequestNumber();
 
     try {
-      return await withTransaction(
-        async (session) => {
-          const collectionRequest =
-            new CollectionRequest({
-              ...data,
+      return await withTransaction(async (session) => {
+        // Prevent concurrent customer deactivation.
 
-              requestNumber,
-            });
+        await lockUserAccount(
+          data.customerId,
 
-          await collectionRequest.save({
-            session,
-          });
+          session,
 
-          await CollectionRequestNotificationService
-            .notifyNewRequest(
-              collectionRequest,
+          {
+            requiredRole: USER_ROLES.CUSTOMER,
 
-              adminIds,
+            activeOnly: true,
+          },
+        );
 
-              session
-            );
+        const collectionRequest = new CollectionRequest({
+          ...data,
 
-          return collectionRequest;
-        }
-      );
+          requestNumber,
+        });
+
+        await collectionRequest.save({
+          session,
+        });
+
+        await CollectionRequestNotificationService.notifyNewRequest(
+          collectionRequest,
+
+          adminIds,
+
+          session,
+        );
+
+        return collectionRequest;
+      });
     } catch (error: unknown) {
-      if (
-        !isDuplicateRequestNumberError(
-          error
-        )
-      ) {
+      if (!isDuplicateRequestNumberError(error)) {
         throw error;
       }
 
-      if (
-        attempt ===
-        MAX_REQUEST_NUMBER_ATTEMPTS
-      ) {
+      if (attempt === MAX_REQUEST_NUMBER_ATTEMPTS) {
         throw new AppError(
           503,
-          "Unable to generate a unique collection request number. Please try again."
+          "Unable to generate a unique collection request number. Please try again.",
         );
       }
     }
   }
 
-  throw new AppError(
-    503,
-    "Unable to create collection request"
-  );
+  throw new AppError(503, "Unable to create collection request");
 };
 
 // =====================================
@@ -628,170 +489,135 @@ const saveCollectionRequest = async (
 const createCollectionRequest = async (
   payload: CreateCollectionRequestInput,
 
-  customer: IAuthenticatedUser
+  customer: IAuthenticatedUser,
 ) => {
   validateCustomerAccount(customer);
 
-  const [
-    wasteItems,
-
-    serviceArea,
-  ] = await Promise.all([
+  const [wasteItems, serviceArea] = await Promise.all([
     buildWasteItems(payload.items),
 
-    getActiveServiceArea(
-      payload.pickup.areaId
-    ),
+    getActiveServiceArea(payload.pickup.areaId),
   ]);
 
-  const totalEstimatedWeight =
-    CollectionFee.calculateTotalWeight(
-      wasteItems.map(
-        (item) =>
-          item.estimatedWeight
-      )
-    );
+  const totalEstimatedWeight = CollectionFee.calculateTotalWeight(
+    wasteItems.map((item) => item.estimatedWeight),
+  );
 
-  const totalEstimatedFee =
-    CollectionFee.calculateTotalFee(
-      wasteItems.map(
-        (item) =>
-          item.estimatedFee
-      )
-    );
+  const totalEstimatedFee = CollectionFee.calculateTotalFee(
+    wasteItems.map((item) => item.estimatedFee),
+  );
 
   const now = new Date();
 
-  const requestData:
-    CollectionRequestCreationData = {
-      customerId: customer.userId,
+  const requestData: CollectionRequestCreationData = {
+    customerId: customer.userId,
 
-      customer: {
-        name: customer.name,
+    customer: {
+      name: customer.name,
 
-        email: customer.email,
+      email: customer.email,
 
-        phone: payload.contactPhone,
+      phone: payload.contactPhone,
+    },
+
+    operatorId: null,
+
+    operator: {
+      name: "",
+
+      email: "",
+
+      phone: "",
+    },
+
+    items: wasteItems,
+
+    pickup: {
+      address: payload.pickup.address,
+
+      areaId: serviceArea._id,
+
+      areaName: serviceArea.name,
+
+      city: serviceArea.city,
+
+      preferredDate: toPickupDate(payload.pickup.preferredDate),
+
+      preferredTimeSlot: payload.pickup.preferredTimeSlot,
+
+      instructions: payload.pickup.instructions,
+    },
+
+    schedule: {
+      confirmedDate: null,
+
+      confirmedTimeSlot: null,
+
+      scheduledAt: null,
+    },
+
+    collectionDetails: {
+      collectedAt: null,
+
+      proofImage: "",
+
+      notes: "",
+    },
+
+    pricing: {
+      currency: APPLICATION_CURRENCY,
+
+      totalEstimatedWeight,
+
+      totalActualWeight: null,
+
+      estimatedFee: totalEstimatedFee,
+
+      finalFee: null,
+    },
+
+    status: REQUEST_STATUS.REQUESTED,
+
+    paymentStatus: PAYMENT_STATUS.UNPAID,
+
+    processingStatus: PROCESSING_STATUS.PENDING,
+
+    approvedBy: null,
+
+    approvedAt: null,
+
+    assignedBy: null,
+
+    assignedAt: null,
+
+    rejectionReason: "",
+
+    rejectedBy: null,
+
+    rejectedAt: null,
+
+    cancellationReason: "",
+
+    cancelledBy: null,
+
+    cancelledAt: null,
+
+    completedAt: null,
+
+    statusHistory: [
+      {
+        status: REQUEST_STATUS.REQUESTED,
+
+        changedBy: customer.userId,
+
+        note: "Collection request submitted",
+
+        changedAt: now,
       },
+    ],
+  };
 
-      operatorId: null,
-
-      operator: {
-        name: "",
-
-        email: "",
-
-        phone: "",
-      },
-
-      items: wasteItems,
-
-      pickup: {
-        address:
-          payload.pickup.address,
-
-        areaId:
-          serviceArea._id,
-
-        areaName:
-          serviceArea.name,
-
-        city:
-          serviceArea.city,
-
-        preferredDate:
-          toPickupDate(
-            payload.pickup.preferredDate
-          ),
-
-        preferredTimeSlot:
-          payload.pickup.preferredTimeSlot,
-
-        instructions:
-          payload.pickup.instructions,
-      },
-
-      schedule: {
-        confirmedDate: null,
-
-        confirmedTimeSlot: null,
-
-        scheduledAt: null,
-      },
-
-      collectionDetails: {
-        collectedAt: null,
-
-        proofImage: "",
-
-        notes: "",
-      },
-
-      pricing: {
-        currency:
-          APPLICATION_CURRENCY,
-
-        totalEstimatedWeight,
-
-        totalActualWeight: null,
-
-        estimatedFee:
-          totalEstimatedFee,
-
-        finalFee: null,
-      },
-
-      status:
-        REQUEST_STATUS.REQUESTED,
-
-      paymentStatus:
-        PAYMENT_STATUS.UNPAID,
-
-      processingStatus:
-        PROCESSING_STATUS.PENDING,
-
-      approvedBy: null,
-
-      approvedAt: null,
-
-      assignedBy: null,
-
-      assignedAt: null,
-
-      rejectionReason: "",
-
-      rejectedBy: null,
-
-      rejectedAt: null,
-
-      cancellationReason: "",
-
-      cancelledBy: null,
-
-      cancelledAt: null,
-
-      completedAt: null,
-
-      statusHistory: [
-        {
-          status:
-            REQUEST_STATUS.REQUESTED,
-
-          changedBy:
-            customer.userId,
-
-          note:
-            "Collection request submitted",
-
-          changedAt: now,
-        },
-      ],
-    };
-
-  const collectionRequest =
-    await saveCollectionRequest(
-      requestData
-    );
+  const collectionRequest = await saveCollectionRequest(requestData);
 
   return collectionRequest;
 };
@@ -805,7 +631,7 @@ const buildCollectionRequestFilter = (
 
   ownership: IRequestOwnershipFilter,
 
-  searchCustomerName: boolean
+  searchCustomerName: boolean,
 ): IRequestFilter => {
   const filter: IRequestFilter = {
     ...ownership,
@@ -817,37 +643,23 @@ const buildCollectionRequestFilter = (
   }
 
   // Payment status filter
-  if (
-    query.paymentStatus !== undefined
-  ) {
-    filter.paymentStatus =
-      query.paymentStatus;
+  if (query.paymentStatus !== undefined) {
+    filter.paymentStatus = query.paymentStatus;
   }
 
   // Recycling processing status filter
-  if (
-    query.processingStatus !== undefined
-  ) {
-    filter.processingStatus =
-      query.processingStatus;
+  if (query.processingStatus !== undefined) {
+    filter.processingStatus = query.processingStatus;
   }
 
   // Service area filter
   if (query.areaId !== undefined) {
-    filter["pickup.areaId"] =
-      new Types.ObjectId(
-        query.areaId
-      );
+    filter["pickup.areaId"] = new Types.ObjectId(query.areaId);
   }
 
   // Waste category filter
-  if (
-    query.categoryId !== undefined
-  ) {
-    filter["items.categoryId"] =
-      new Types.ObjectId(
-        query.categoryId
-      );
+  if (query.categoryId !== undefined) {
+    filter["items.categoryId"] = new Types.ObjectId(query.categoryId);
   }
 
   // Safe case-insensitive search
@@ -855,7 +667,7 @@ const buildCollectionRequestFilter = (
     const searchRegex = new RegExp(
       escapeRegex(query.search),
 
-      "i"
+      "i",
     );
 
     filter.$or = [
@@ -885,7 +697,7 @@ const listCollectionRequests = async (
 
   ownership: IRequestOwnershipFilter,
 
-  searchCustomerName: boolean = false
+  searchCustomerName: boolean = false,
 ) => {
   const {
     page,
@@ -897,47 +709,33 @@ const listCollectionRequests = async (
     sortOrder,
   } = query;
 
-  const filter =
-    buildCollectionRequestFilter(
-      query,
+  const filter = buildCollectionRequestFilter(
+    query,
 
-      ownership,
+    ownership,
 
-      searchCustomerName
-    );
+    searchCustomerName,
+  );
 
-  const skip =
-    (page - 1) * limit;
+  const skip = (page - 1) * limit;
 
-  const sortDirection: 1 | -1 =
-    sortOrder === "asc" ? 1 : -1;
+  const sortDirection: 1 | -1 = sortOrder === "asc" ? 1 : -1;
 
-  const sortOptions: Record<
-    string,
-    1 | -1
-  > = {
-    [SORT_FIELD_MAP[sortBy]]:
-      sortDirection,
+  const sortOptions: Record<string, 1 | -1> = {
+    [SORT_FIELD_MAP[sortBy]]: sortDirection,
 
     _id: 1,
   };
 
-  const [
-    data,
-
-    total,
-  ] = await Promise.all([
-    CollectionRequest
-      .find(filter)
+  const [data, total] = await Promise.all([
+    CollectionRequest.find(filter)
       .sort(sortOptions)
       .skip(skip)
       .limit(limit)
       .lean()
       .exec(),
 
-    CollectionRequest
-      .countDocuments(filter)
-      .exec(),
+    CollectionRequest.countDocuments(filter).exec(),
   ]);
 
   const meta: IPaginationMeta = {
@@ -947,8 +745,7 @@ const listCollectionRequests = async (
 
     total,
 
-    totalPages:
-      Math.ceil(total / limit),
+    totalPages: Math.ceil(total / limit),
   };
 
   return {
@@ -962,207 +759,183 @@ const listCollectionRequests = async (
 // Shared Collection Request Details
 // =====================================
 
-const findCollectionRequestById =
-  async (
-    requestId: string,
+const findCollectionRequestById = async (
+  requestId: string,
 
-    ownership: IRequestOwnershipFilter
-  ) => {
-    const filter: IRequestFilter = {
-      _id:
-        toRequestObjectId(requestId),
+  ownership: IRequestOwnershipFilter,
+) => {
+  const filter: IRequestFilter = {
+    _id: toRequestObjectId(requestId),
 
-      ...ownership,
-    };
-
-    const collectionRequest =
-      await CollectionRequest
-        .findOne(filter)
-        .lean()
-        .exec();
-
-    if (!collectionRequest) {
-      throw new AppError(
-        404,
-        "Collection request not found"
-      );
-    }
-
-    return collectionRequest;
+    ...ownership,
   };
+
+  const collectionRequest = await CollectionRequest.findOne(filter)
+    .lean()
+    .exec();
+
+  if (!collectionRequest) {
+    throw new AppError(404, "Collection request not found");
+  }
+
+  return collectionRequest;
+};
 
 // =====================================
 // Customer: Retrieve Own Requests
 // =====================================
 
-const getCustomerCollectionRequests =
-  async (
-    query: CustomerCollectionRequestQuery,
+const getCustomerCollectionRequests = async (
+  query: CustomerCollectionRequestQuery,
 
-    customer: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      customer,
+  customer: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    customer,
 
-      USER_ROLES.CUSTOMER
-    );
+    USER_ROLES.CUSTOMER,
+  );
 
-    return listCollectionRequests(
-      query,
+  return listCollectionRequests(
+    query,
 
-      {
-        customerId:
-          customer.userId,
-      }
-    );
-  };
+    {
+      customerId: customer.userId,
+    },
+  );
+};
 
 // =====================================
 // Customer: Retrieve Own Request Details
 // =====================================
 
-const getCustomerCollectionRequestById =
-  async (
-    requestId: string,
+const getCustomerCollectionRequestById = async (
+  requestId: string,
 
-    customer: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      customer,
+  customer: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    customer,
 
-      USER_ROLES.CUSTOMER
-    );
+    USER_ROLES.CUSTOMER,
+  );
 
-    return findCollectionRequestById(
-      requestId,
+  return findCollectionRequestById(
+    requestId,
 
-      {
-        customerId:
-          customer.userId,
-      }
-    );
-  };
+    {
+      customerId: customer.userId,
+    },
+  );
+};
 
 // =====================================
 // Admin: Retrieve All Requests
 // =====================================
 
-const getAllCollectionRequests =
-  async (
-    query: AdminCollectionRequestQuery,
+const getAllCollectionRequests = async (
+  query: AdminCollectionRequestQuery,
 
-    admin: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      admin,
+  admin: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    admin,
 
-      USER_ROLES.ADMIN
-    );
+    USER_ROLES.ADMIN,
+  );
 
-    const ownership:
-      IRequestOwnershipFilter = {};
+  const ownership: IRequestOwnershipFilter = {};
 
-    // Optional customer filter
-    if (
-      query.customerId !== undefined
-    ) {
-      ownership.customerId =
-        query.customerId;
-    }
+  // Optional customer filter
+  if (query.customerId !== undefined) {
+    ownership.customerId = query.customerId;
+  }
 
-    // Optional operator filter
-    if (
-      query.operatorId !== undefined
-    ) {
-      ownership.operatorId =
-        query.operatorId;
-    }
+  // Optional operator filter
+  if (query.operatorId !== undefined) {
+    ownership.operatorId = query.operatorId;
+  }
 
-    return listCollectionRequests(
-      query,
+  return listCollectionRequests(
+    query,
 
-      ownership,
+    ownership,
 
-      true
-    );
-  };
+    true,
+  );
+};
 
 // =====================================
 // Admin: Retrieve Request Details
 // =====================================
 
-const getCollectionRequestById =
-  async (
-    requestId: string,
+const getCollectionRequestById = async (
+  requestId: string,
 
-    admin: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      admin,
+  admin: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    admin,
 
-      USER_ROLES.ADMIN
-    );
+    USER_ROLES.ADMIN,
+  );
 
-    return findCollectionRequestById(
-      requestId,
+  return findCollectionRequestById(
+    requestId,
 
-      {}
-    );
-  };
+    {},
+  );
+};
 
 // =====================================
 // Operator: Retrieve Assigned Requests
 // =====================================
 
-const getOperatorCollectionRequests =
-  async (
-    query: OperatorCollectionRequestQuery,
+const getOperatorCollectionRequests = async (
+  query: OperatorCollectionRequestQuery,
 
-    operator: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      operator,
+  operator: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    operator,
 
-      USER_ROLES.OPERATOR
-    );
+    USER_ROLES.OPERATOR,
+  );
 
-    return listCollectionRequests(
-      query,
+  return listCollectionRequests(
+    query,
 
-      {
-        operatorId:
-          operator.userId,
-      },
+    {
+      operatorId: operator.userId,
+    },
 
-      true
-    );
-  };
+    true,
+  );
+};
 
 // =====================================
 // Operator: Retrieve Assigned Request
 // =====================================
 
-const getOperatorCollectionRequestById =
-  async (
-    requestId: string,
+const getOperatorCollectionRequestById = async (
+  requestId: string,
 
-    operator: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      operator,
+  operator: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    operator,
 
-      USER_ROLES.OPERATOR
-    );
+    USER_ROLES.OPERATOR,
+  );
 
-    return findCollectionRequestById(
-      requestId,
+  return findCollectionRequestById(
+    requestId,
 
-      {
-        operatorId:
-          operator.userId,
-      }
-    );
-  };
+    {
+      operatorId: operator.userId,
+    },
+  );
+};
 
 // =====================================
 // Shared Atomic Cancellation
@@ -1175,11 +948,10 @@ const cancelCollectionRequest = async (
 
   actor: IAuthenticatedUser,
 
-  ownership: IRequestOwnershipFilter
+  ownership: IRequestOwnershipFilter,
 ) => {
   const baseFilter: IRequestFilter = {
-    _id:
-      toRequestObjectId(requestId),
+    _id: toRequestObjectId(requestId),
 
     ...ownership,
   };
@@ -1188,189 +960,156 @@ const cancelCollectionRequest = async (
 
   // Update only when the current
   // request state permits cancellation
-  const adminIds =
-    await UserLookupService
-      .getActiveAdminIds();
+  const adminIds = await UserLookupService.getActiveAdminIds();
 
-  return withTransaction(
-    async (session) => {
-      const cancelledRequest =
-        await CollectionRequest
-          .findOneAndUpdate(
-            {
-              ...baseFilter,
+  return withTransaction(async (session) => {
+    const cancelledRequest = await CollectionRequest.findOneAndUpdate(
+      {
+        ...baseFilter,
 
-              status: {
-                $in: [
-                  ...CANCELLABLE_REQUEST_STATUSES,
-                ],
-              },
+        status: {
+          $in: [...CANCELLABLE_REQUEST_STATUSES],
+        },
 
-              paymentStatus:
-                PAYMENT_STATUS.UNPAID,
-            },
+        paymentStatus: PAYMENT_STATUS.UNPAID,
+      },
 
-            {
-              $set: {
-                status:
-                  REQUEST_STATUS.CANCELLED,
+      {
+        $set: {
+          status: REQUEST_STATUS.CANCELLED,
 
-                cancellationReason:
-                  payload.reason,
+          cancellationReason: payload.reason,
 
-                cancelledBy:
-                  actor.userId,
+          cancelledBy: actor.userId,
 
-                cancelledAt: now,
-              },
+          cancelledAt: now,
+        },
 
-              $push: {
-                statusHistory: {
-                  status:
-                    REQUEST_STATUS.CANCELLED,
+        $push: {
+          statusHistory: {
+            status: REQUEST_STATUS.CANCELLED,
 
-                  changedBy:
-                    actor.userId,
+            changedBy: actor.userId,
 
-                  note:
-                    payload.reason,
+            note: payload.reason,
 
-                  changedAt: now,
-                },
-              },
-            },
+            changedAt: now,
+          },
+        },
+      },
 
-            {
-              new: true,
+      {
+        new: true,
 
-              runValidators: true,
+        runValidators: true,
 
-              session,
-            }
-          )
-          .lean()
-          .exec();
+        session,
+      },
+    )
+      .lean()
+      .exec();
 
-      if (cancelledRequest) {
-        await CollectionRequestNotificationService
-          .notifyRequestCancelled(
-            cancelledRequest,
+    if (cancelledRequest) {
+      await CollectionRequestNotificationService.notifyRequestCancelled(
+        cancelledRequest,
 
-            adminIds,
+        adminIds,
 
-            actor.userId,
+        actor.userId,
 
-            session
-          );
+        session,
+      );
 
-        return cancelledRequest;
-      }
-
-      // Distinguish inaccessible requests
-      // from invalid status transitions
-      const existingRequest =
-        await CollectionRequest
-          .findOne(baseFilter)
-          .session(session)
-          .select(
-            "_id status paymentStatus"
-          )
-          .lean()
-          .exec();
-
-      if (!existingRequest) {
-        throw new AppError(
-          404,
-          "Collection request not found"
-        );
-      }
-
-      if (
-        !CANCELLABLE_REQUEST_STATUSES.includes(
-          existingRequest.status
-        )
-      ) {
-        throw new AppError(
-          409,
-          `Collection request cannot be cancelled in ${existingRequest.status} status`
-        );
-      }
-
-      if (
-        existingRequest.paymentStatus !==
-        PAYMENT_STATUS.UNPAID
-      ) {
-        throw new AppError(
-          409,
-          "Collection request cannot be cancelled in its current payment status"
-        );
-      }
-
-      return throwRequestUpdateConflict();
+      return cancelledRequest;
     }
-  );
+
+    // Distinguish inaccessible requests
+    // from invalid status transitions
+    const existingRequest = await CollectionRequest.findOne(baseFilter)
+      .session(session)
+      .select("_id status paymentStatus")
+      .lean()
+      .exec();
+
+    if (!existingRequest) {
+      throw new AppError(404, "Collection request not found");
+    }
+
+    if (!CANCELLABLE_REQUEST_STATUSES.includes(existingRequest.status)) {
+      throw new AppError(
+        409,
+        `Collection request cannot be cancelled in ${existingRequest.status} status`,
+      );
+    }
+
+    if (existingRequest.paymentStatus !== PAYMENT_STATUS.UNPAID) {
+      throw new AppError(
+        409,
+        "Collection request cannot be cancelled in its current payment status",
+      );
+    }
+
+    return throwRequestUpdateConflict();
+  });
 };
 
 // =====================================
 // Customer: Cancel Own Request
 // =====================================
 
-const cancelCustomerCollectionRequest =
-  async (
-    requestId: string,
+const cancelCustomerCollectionRequest = async (
+  requestId: string,
 
-    payload: CancelCollectionRequestInput,
+  payload: CancelCollectionRequestInput,
 
-    customer: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      customer,
+  customer: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    customer,
 
-      USER_ROLES.CUSTOMER
-    );
+    USER_ROLES.CUSTOMER,
+  );
 
-    return cancelCollectionRequest(
-      requestId,
+  return cancelCollectionRequest(
+    requestId,
 
-      payload,
+    payload,
 
-      customer,
+    customer,
 
-      {
-        customerId:
-          customer.userId,
-      }
-    );
-  };
+    {
+      customerId: customer.userId,
+    },
+  );
+};
 
 // =====================================
 // Admin: Cancel Collection Request
 // =====================================
 
-const cancelAdminCollectionRequest =
-  async (
-    requestId: string,
+const cancelAdminCollectionRequest = async (
+  requestId: string,
 
-    payload: CancelCollectionRequestInput,
+  payload: CancelCollectionRequestInput,
 
-    admin: IAuthenticatedUser
-  ) => {
-    validateUserRole(
-      admin,
+  admin: IAuthenticatedUser,
+) => {
+  validateUserRole(
+    admin,
 
-      USER_ROLES.ADMIN
-    );
+    USER_ROLES.ADMIN,
+  );
 
-    return cancelCollectionRequest(
-      requestId,
+  return cancelCollectionRequest(
+    requestId,
 
-      payload,
+    payload,
 
-      admin,
+    admin,
 
-      {}
-    );
-  };
+    {},
+  );
+};
 
 // =====================================
 // Admin: Approve Collection Request
@@ -1381,144 +1120,147 @@ const approveCollectionRequest = async (
 
   payload: ApproveCollectionRequestInput,
 
-  admin: IAuthenticatedUser
+  admin: IAuthenticatedUser,
 ) => {
   // Verify administrator permissions.
 
   validateUserRole(
     admin,
 
-    USER_ROLES.ADMIN
+    USER_ROLES.ADMIN,
   );
 
-  const existingRequest =
-    await findCollectionRequestById(
-      requestId,
+  const existingRequest = await findCollectionRequestById(
+    requestId,
 
-      {}
-    );
+    {},
+  );
 
   validateRequestStatusTransition(
     existingRequest.status,
 
-    REQUEST_STATUS.APPROVED
+    REQUEST_STATUS.APPROVED,
   );
 
-  validateUnpaidRequest(
-    existingRequest.paymentStatus
-  );
+  validateUnpaidRequest(existingRequest.paymentStatus);
 
-  if (
-    existingRequest.operatorId !== null
-  ) {
+  if (existingRequest.operatorId !== null) {
     throw new AppError(
       409,
-      "Collection request already has an assigned operator"
+      "Collection request already has an assigned operator",
     );
   }
 
-  const assignment =
-    await buildOperatorAssignment(
-      payload.operatorId
-    );
+  const assignment = await buildOperatorAssignment(payload.operatorId);
 
   const now = new Date();
 
   // Approve, assign and notify within
   // the same database transaction.
 
-  return withTransaction(
-    async (session) => {
-      const approvedRequest =
-        await CollectionRequest
-          .findOneAndUpdate(
-            {
-              _id:
-                existingRequest._id,
+  return withTransaction(async (session) => {
+    // Verify the administrator remains active.
 
-              status:
-                REQUEST_STATUS.REQUESTED,
+    await lockUserAccount(
+      admin.userId,
 
-              paymentStatus:
-                PAYMENT_STATUS.UNPAID,
+      session,
 
-              operatorId: null,
-            },
+      {
+        requiredRole: USER_ROLES.ADMIN,
 
-            {
-              $set: {
-                status:
-                  REQUEST_STATUS.APPROVED,
+        activeOnly: true,
+      },
+    );
 
-                operatorId:
-                  assignment.operatorId,
+    // Prevent concurrent operator deactivation.
 
-                operator:
-                  assignment.operator,
+    await lockUserAccount(
+      assignment.operatorId,
 
-                approvedBy:
-                  admin.userId,
+      session,
 
-                approvedAt: now,
+      {
+        requiredRole: USER_ROLES.OPERATOR,
 
-                assignedBy:
-                  admin.userId,
+        activeOnly: true,
+      },
+    );
 
-                assignedAt: now,
-              },
+    const approvedRequest = await CollectionRequest.findOneAndUpdate(
+      {
+        _id: existingRequest._id,
 
-              $push: {
-                statusHistory: {
-                  status:
-                    REQUEST_STATUS.APPROVED,
+        status: REQUEST_STATUS.REQUESTED,
 
-                  changedBy:
-                    admin.userId,
+        paymentStatus: PAYMENT_STATUS.UNPAID,
 
-                  note:
-                    `Request approved and assigned to operator ${assignment.operatorId}`,
+        operatorId: null,
+      },
 
-                  changedAt: now,
-                },
-              },
-            },
+      {
+        $set: {
+          status: REQUEST_STATUS.APPROVED,
 
-            {
-              new: true,
+          operatorId: assignment.operatorId,
 
-              runValidators: true,
+          operator: assignment.operator,
 
-              session,
-            }
-          )
-          .lean()
-          .exec();
+          approvedBy: admin.userId,
 
-      if (!approvedRequest) {
-        return throwRequestUpdateConflict();
-      }
+          approvedAt: now,
 
-      // Notify the customer.
+          assignedBy: admin.userId,
 
-      await CollectionRequestNotificationService
-        .notifyRequestApproved(
-          approvedRequest,
+          assignedAt: now,
+        },
 
-          session
-        );
+        $push: {
+          statusHistory: {
+            status: REQUEST_STATUS.APPROVED,
 
-      // Notify the assigned operator.
+            changedBy: admin.userId,
 
-      await CollectionRequestNotificationService
-        .notifyOperatorAssigned(
-          approvedRequest,
+            note: `Request approved and assigned to operator ${assignment.operatorId}`,
 
-          session
-        );
+            changedAt: now,
+          },
+        },
+      },
 
-      return approvedRequest;
+      {
+        new: true,
+
+        runValidators: true,
+
+        session,
+      },
+    )
+      .lean()
+      .exec();
+
+    if (!approvedRequest) {
+      return throwRequestUpdateConflict();
     }
-  );
+
+    // Notify the customer.
+
+    await CollectionRequestNotificationService.notifyRequestApproved(
+      approvedRequest,
+
+      session,
+    );
+
+    // Notify the assigned operator.
+
+    await CollectionRequestNotificationService.notifyOperatorAssigned(
+      approvedRequest,
+
+      session,
+    );
+
+    return approvedRequest;
+  });
 };
 
 // =====================================
@@ -1530,106 +1272,89 @@ const rejectCollectionRequest = async (
 
   payload: RejectCollectionRequestInput,
 
-  admin: IAuthenticatedUser
+  admin: IAuthenticatedUser,
 ) => {
   validateUserRole(
     admin,
 
-    USER_ROLES.ADMIN
+    USER_ROLES.ADMIN,
   );
 
-  const existingRequest =
-    await findCollectionRequestById(
-      requestId,
+  const existingRequest = await findCollectionRequestById(
+    requestId,
 
-      {}
-    );
+    {},
+  );
 
   validateRequestStatusTransition(
     existingRequest.status,
 
-    REQUEST_STATUS.REJECTED
+    REQUEST_STATUS.REJECTED,
   );
 
-  validateUnpaidRequest(
-    existingRequest.paymentStatus
-  );
+  validateUnpaidRequest(existingRequest.paymentStatus);
 
   const now = new Date();
 
   // Reject and notify atomically.
 
-  return withTransaction(
-    async (session) => {
-      const rejectedRequest =
-        await CollectionRequest
-          .findOneAndUpdate(
-            {
-              _id:
-                existingRequest._id,
+  return withTransaction(async (session) => {
+    const rejectedRequest = await CollectionRequest.findOneAndUpdate(
+      {
+        _id: existingRequest._id,
 
-              status:
-                existingRequest.status,
+        status: existingRequest.status,
 
-              paymentStatus:
-                PAYMENT_STATUS.UNPAID,
-            },
+        paymentStatus: PAYMENT_STATUS.UNPAID,
+      },
 
-            {
-              $set: {
-                status:
-                  REQUEST_STATUS.REJECTED,
+      {
+        $set: {
+          status: REQUEST_STATUS.REJECTED,
 
-                rejectionReason:
-                  payload.reason,
+          rejectionReason: payload.reason,
 
-                rejectedBy:
-                  admin.userId,
+          rejectedBy: admin.userId,
 
-                rejectedAt: now,
-              },
+          rejectedAt: now,
+        },
 
-              $push: {
-                statusHistory: {
-                  status:
-                    REQUEST_STATUS.REJECTED,
+        $push: {
+          statusHistory: {
+            status: REQUEST_STATUS.REJECTED,
 
-                  changedBy:
-                    admin.userId,
+            changedBy: admin.userId,
 
-                  note:
-                    payload.reason,
+            note: payload.reason,
 
-                  changedAt: now,
-                },
-              },
-            },
+            changedAt: now,
+          },
+        },
+      },
 
-            {
-              new: true,
+      {
+        new: true,
 
-              runValidators: true,
+        runValidators: true,
 
-              session,
-            }
-          )
-          .lean()
-          .exec();
+        session,
+      },
+    )
+      .lean()
+      .exec();
 
-      if (!rejectedRequest) {
-        return throwRequestUpdateConflict();
-      }
-
-      await CollectionRequestNotificationService
-        .notifyRequestRejected(
-          rejectedRequest,
-
-          session
-        );
-
-      return rejectedRequest;
+    if (!rejectedRequest) {
+      return throwRequestUpdateConflict();
     }
-  );
+
+    await CollectionRequestNotificationService.notifyRequestRejected(
+      rejectedRequest,
+
+      session,
+    );
+
+    return rejectedRequest;
+  });
 };
 
 // =====================================
@@ -1640,188 +1365,185 @@ const rejectCollectionRequest = async (
 // Admin: Reassign Collection Request
 // =====================================
 
-const reassignCollectionRequestOperator =
-  async (
-    requestId: string,
+const reassignCollectionRequestOperator = async (
+  requestId: string,
 
-    payload: ReassignOperatorInput,
+  payload: ReassignOperatorInput,
 
-    admin: IAuthenticatedUser
-  ) => {
-    // Verify administrator permissions.
+  admin: IAuthenticatedUser,
+) => {
+  // Verify administrator permissions.
 
-    validateUserRole(
-      admin,
+  validateUserRole(
+    admin,
 
-      USER_ROLES.ADMIN
+    USER_ROLES.ADMIN,
+  );
+
+  // Retrieve the current request.
+
+  const existingRequest = await findCollectionRequestById(
+    requestId,
+
+    {},
+  );
+
+  // Verify reassignment eligibility.
+
+  if (!REASSIGNABLE_REQUEST_STATUSES.includes(existingRequest.status)) {
+    throw new AppError(
+      409,
+
+      `Operator cannot be reassigned in ${existingRequest.status} status`,
+    );
+  }
+
+  // Verify payment status.
+
+  validateUnpaidRequest(existingRequest.paymentStatus);
+
+  // Verify an existing assignment.
+
+  const previousOperatorId = existingRequest.operatorId;
+
+  if (!previousOperatorId) {
+    throw new AppError(
+      409,
+
+      "Collection request does not have an assigned operator",
+    );
+  }
+
+  // Verify the new operator.
+
+  const assignment = await buildOperatorAssignment(payload.operatorId);
+
+  // Prevent same-operator reassignment.
+
+  if (previousOperatorId === assignment.operatorId) {
+    throw new AppError(
+      409,
+
+      "This operator is already assigned to the collection request",
+    );
+  }
+
+  const now = new Date();
+
+  const reassignmentReason = payload.reason.trim();
+
+  // Preserve assignment history.
+
+  const historyNote = [
+    `Operator reassigned from ${previousOperatorId}`,
+
+    `to ${assignment.operatorId}.`,
+
+    `Reason: ${reassignmentReason}`,
+  ]
+    .join(" ")
+    .slice(0, 1000);
+
+  // Reassign and notify atomically.
+
+  return withTransaction(async (session) => {
+    // Verify the administrator remains active.
+
+    await lockUserAccount(
+      admin.userId,
+
+      session,
+
+      {
+        requiredRole: USER_ROLES.ADMIN,
+
+        activeOnly: true,
+      },
     );
 
-    // Retrieve the current request.
+    // Prevent concurrent deactivation
+    // of the newly assigned operator.
 
-    const existingRequest =
-      await findCollectionRequestById(
-        requestId,
+    await lockUserAccount(
+      assignment.operatorId,
 
-        {}
-      );
+      session,
 
-    // Verify reassignment eligibility.
+      {
+        requiredRole: USER_ROLES.OPERATOR,
 
-    if (
-      !REASSIGNABLE_REQUEST_STATUSES.includes(
-        existingRequest.status
-      )
-    ) {
-      throw new AppError(
-        409,
-
-        `Operator cannot be reassigned in ${existingRequest.status} status`
-      );
-    }
-
-    // Verify payment status.
-
-    validateUnpaidRequest(
-      existingRequest.paymentStatus
+        activeOnly: true,
+      },
     );
 
-    // Verify an existing assignment.
+    const reassignedRequest = await CollectionRequest.findOneAndUpdate(
+      {
+        _id: existingRequest._id,
 
-    const previousOperatorId =
-      existingRequest.operatorId;
+        status: existingRequest.status,
 
-    if (!previousOperatorId) {
-      throw new AppError(
-        409,
+        paymentStatus: PAYMENT_STATUS.UNPAID,
 
-        "Collection request does not have an assigned operator"
-      );
+        operatorId: previousOperatorId,
+
+        assignedAt: existingRequest.assignedAt,
+      },
+
+      {
+        $set: {
+          operatorId: assignment.operatorId,
+
+          operator: assignment.operator,
+
+          assignedBy: admin.userId,
+
+          assignedAt: now,
+        },
+
+        $push: {
+          statusHistory: {
+            status: existingRequest.status,
+
+            changedBy: admin.userId,
+
+            note: historyNote,
+
+            changedAt: now,
+          },
+        },
+      },
+
+      {
+        new: true,
+
+        runValidators: true,
+
+        session,
+      },
+    )
+      .lean()
+      .exec();
+
+    if (!reassignedRequest) {
+      return throwRequestUpdateConflict();
     }
 
-    // Verify the new operator.
+    // Notify all affected participants.
 
-    const assignment =
-      await buildOperatorAssignment(
-        payload.operatorId
-      );
+    await CollectionRequestNotificationService.notifyOperatorReassigned(
+      reassignedRequest,
 
-    // Prevent same-operator reassignment.
+      previousOperatorId,
 
-    if (
-      previousOperatorId ===
-      assignment.operatorId
-    ) {
-      throw new AppError(
-        409,
-
-        "This operator is already assigned to the collection request"
-      );
-    }
-
-    const now = new Date();
-
-    const reassignmentReason =
-      payload.reason.trim();
-
-    // Preserve assignment history.
-
-    const historyNote = [
-      `Operator reassigned from ${previousOperatorId}`,
-
-      `to ${assignment.operatorId}.`,
-
-      `Reason: ${reassignmentReason}`,
-    ]
-      .join(" ")
-      .slice(0, 1000);
-
-    // Reassign and notify atomically.
-
-    return withTransaction(
-      async (session) => {
-        const reassignedRequest =
-          await CollectionRequest
-            .findOneAndUpdate(
-              {
-                _id:
-                  existingRequest._id,
-
-                status:
-                  existingRequest.status,
-
-                paymentStatus:
-                  PAYMENT_STATUS.UNPAID,
-
-                operatorId:
-                  previousOperatorId,
-
-                assignedAt:
-                  existingRequest.assignedAt,
-              },
-
-              {
-                $set: {
-                  operatorId:
-                    assignment.operatorId,
-
-                  operator:
-                    assignment.operator,
-
-                  assignedBy:
-                    admin.userId,
-
-                  assignedAt: now,
-                },
-
-                $push: {
-                  statusHistory: {
-                    status:
-                      existingRequest.status,
-
-                    changedBy:
-                      admin.userId,
-
-                    note: historyNote,
-
-                    changedAt: now,
-                  },
-                },
-              },
-
-              {
-                new: true,
-
-                runValidators: true,
-
-                session,
-              }
-            )
-            .lean()
-            .exec();
-
-        if (!reassignedRequest) {
-          return throwRequestUpdateConflict();
-        }
-
-        // Notify all affected participants.
-
-        await CollectionRequestNotificationService
-          .notifyOperatorReassigned(
-            reassignedRequest,
-
-            previousOperatorId,
-
-            session
-          );
-
-        return reassignedRequest;
-      }
+      session,
     );
-  };
+
+    return reassignedRequest;
+  });
+};
 // =====================================
 // Export Collection Request Service
 // =====================================
-
 
 // =====================================
 // Validate Assigned Operator Operation
@@ -1830,29 +1552,17 @@ const reassignCollectionRequestOperator =
 const getOperatorRequestForUpdate = async (
   requestId: string,
   operator: IAuthenticatedUser,
-  nextStatus: RequestStatus
+  nextStatus: RequestStatus,
 ) => {
-  validateUserRole(
-    operator,
-    USER_ROLES.OPERATOR
-  );
+  validateUserRole(operator, USER_ROLES.OPERATOR);
 
-  const existingRequest =
-    await findCollectionRequestById(
-      requestId,
-      {
-        operatorId: operator.userId,
-      }
-    );
+  const existingRequest = await findCollectionRequestById(requestId, {
+    operatorId: operator.userId,
+  });
 
-  validateRequestStatusTransition(
-    existingRequest.status,
-    nextStatus
-  );
+  validateRequestStatusTransition(existingRequest.status, nextStatus);
 
-  validateUnpaidRequest(
-    existingRequest.paymentStatus
-  );
+  validateUnpaidRequest(existingRequest.paymentStatus);
 
   return existingRequest;
 };
@@ -1870,112 +1580,90 @@ const scheduleCollectionRequest = async (
 
   payload: ScheduleCollectionRequestInput,
 
-  operator: IAuthenticatedUser
+  operator: IAuthenticatedUser,
 ) => {
-  const existingRequest =
-    await getOperatorRequestForUpdate(
-      requestId,
+  const existingRequest = await getOperatorRequestForUpdate(
+    requestId,
 
-      operator,
+    operator,
 
-      REQUEST_STATUS.SCHEDULED
-    );
+    REQUEST_STATUS.SCHEDULED,
+  );
 
   const now = new Date();
 
-  const confirmedDate =
-    toPickupDate(
-      payload.confirmedDate
-    );
+  const confirmedDate = toPickupDate(payload.confirmedDate);
 
   // Schedule pickup and notify atomically.
 
-  return withTransaction(
-    async (session) => {
-      const scheduledRequest =
-        await CollectionRequest
-          .findOneAndUpdate(
-            {
-              _id:
-                existingRequest._id,
+  return withTransaction(async (session) => {
+    const scheduledRequest = await CollectionRequest.findOneAndUpdate(
+      {
+        _id: existingRequest._id,
 
-              operatorId:
-                operator.userId,
+        operatorId: operator.userId,
 
-              assignedAt:
-                existingRequest.assignedAt,
+        assignedAt: existingRequest.assignedAt,
 
-              status:
-                REQUEST_STATUS.APPROVED,
+        status: REQUEST_STATUS.APPROVED,
 
-              paymentStatus:
-                PAYMENT_STATUS.UNPAID,
-            },
+        paymentStatus: PAYMENT_STATUS.UNPAID,
+      },
 
-            {
-              $set: {
-                status:
-                  REQUEST_STATUS.SCHEDULED,
+      {
+        $set: {
+          status: REQUEST_STATUS.SCHEDULED,
 
-                "schedule.confirmedDate":
-                  confirmedDate,
+          "schedule.confirmedDate": confirmedDate,
 
-                "schedule.confirmedTimeSlot":
-                  payload.confirmedTimeSlot,
+          "schedule.confirmedTimeSlot": payload.confirmedTimeSlot,
 
-                "schedule.scheduledAt":
-                  now,
-              },
+          "schedule.scheduledAt": now,
+        },
 
-              $push: {
-                statusHistory: {
-                  status:
-                    REQUEST_STATUS.SCHEDULED,
+        $push: {
+          statusHistory: {
+            status: REQUEST_STATUS.SCHEDULED,
 
-                  changedBy:
-                    operator.userId,
+            changedBy: operator.userId,
 
-                  note:
-                    `Pickup scheduled for ${payload.confirmedDate} (${payload.confirmedTimeSlot})`,
+            note: `Pickup scheduled for ${payload.confirmedDate} (${payload.confirmedTimeSlot})`,
 
-                  changedAt:
-                    now,
-                },
-              },
-            },
+            changedAt: now,
+          },
+        },
+      },
 
-            {
-              new: true,
+      {
+        new: true,
 
-              runValidators: true,
+        runValidators: true,
 
-              session,
-            }
-          )
-          .lean()
-          .exec();
+        session,
+      },
+    )
+      .lean()
+      .exec();
 
-      if (!scheduledRequest) {
-        return throwRequestUpdateConflict();
-      }
-
-      // Notify the customer about
-      // the confirmed pickup schedule.
-
-      await CollectionRequestNotificationService
-        .notifyPickupScheduled(
-          scheduledRequest,
-
-          payload.confirmedDate,
-
-          payload.confirmedTimeSlot,
-
-          session
-        );
-
-      return scheduledRequest;
+    if (!scheduledRequest) {
+      return throwRequestUpdateConflict();
     }
-  );
+
+    // Notify the customer about
+    // the confirmed pickup schedule.
+
+    await CollectionRequestNotificationService.notifyPickupScheduled(
+      scheduledRequest,
+
+      payload.confirmedDate,
+
+      payload.confirmedTimeSlot,
+
+      session,
+    );
+
+    return scheduledRequest;
+  });
 };
 // =====================================
 // Build Collected Waste Items
@@ -1983,54 +1671,39 @@ const scheduleCollectionRequest = async (
 
 const buildCollectedWasteItems = (
   existingItems: IWasteItem[],
-  submittedItems: CollectWasteInput["items"]
+  submittedItems: CollectWasteInput["items"],
 ): IWasteItem[] => {
   const actualWeightMap = new Map(
-    submittedItems.map((item) => [
-      item.categoryId,
-      item.actualWeight,
-    ])
+    submittedItems.map((item) => [item.categoryId, item.actualWeight]),
   );
 
-  if (
-    actualWeightMap.size !==
-    submittedItems.length
-  ) {
-    throw new AppError(
-      400,
-      "Duplicate waste categories are not allowed"
-    );
+  if (actualWeightMap.size !== submittedItems.length) {
+    throw new AppError(400, "Duplicate waste categories are not allowed");
   }
 
-  if (
-    submittedItems.length !==
-    existingItems.length
-  ) {
+  if (submittedItems.length !== existingItems.length) {
     throw new AppError(
       400,
-      "Actual weight must be provided for every requested waste category"
+      "Actual weight must be provided for every requested waste category",
     );
   }
 
   return existingItems.map((item) => {
-    const categoryId =
-      item.categoryId.toString();
+    const categoryId = item.categoryId.toString();
 
-    const actualWeight =
-      actualWeightMap.get(categoryId);
+    const actualWeight = actualWeightMap.get(categoryId);
 
     if (actualWeight === undefined) {
       throw new AppError(
         400,
-        `Actual weight is missing for ${item.categoryName}`
+        `Actual weight is missing for ${item.categoryName}`,
       );
     }
 
-    const finalFee =
-      CollectionFee.calculateItemFee(
-        actualWeight,
-        item.pricePerKg
-      );
+    const finalFee = CollectionFee.calculateItemFee(
+      actualWeight,
+      item.pricePerKg,
+    );
 
     return {
       ...item,
@@ -2047,16 +1720,13 @@ const buildCollectedWasteItems = (
 // =====================================
 
 const calculateCollectedPricing = (
-  items: IWasteItem[]
+  items: IWasteItem[],
 ): {
   totalActualWeight: number;
   finalFee: number;
 } => {
   if (items.length === 0) {
-    throw new AppError(
-      409,
-      "Collection request contains no waste items"
-    );
+    throw new AppError(409, "Collection request contains no waste items");
   }
 
   const actualWeights: number[] = [];
@@ -2064,55 +1734,39 @@ const calculateCollectedPricing = (
   const finalFees: number[] = [];
 
   for (const item of items) {
-    if (
-      item.actualWeight === null ||
-      item.actualWeight === undefined
-    ) {
+    if (item.actualWeight === null || item.actualWeight === undefined) {
       throw new AppError(
         409,
-        `Actual weight is missing for ${item.categoryName}`
+        `Actual weight is missing for ${item.categoryName}`,
       );
     }
 
-    const calculatedFee =
-      CollectionFee.calculateItemFee(
-        item.actualWeight,
-        item.pricePerKg
-      );
+    const calculatedFee = CollectionFee.calculateItemFee(
+      item.actualWeight,
+      item.pricePerKg,
+    );
 
     if (
       item.finalFee === null ||
       item.finalFee === undefined ||
-      CollectionFee.toMinorUnits(
-        item.finalFee
-      ) !==
-        CollectionFee.toMinorUnits(
-          calculatedFee
-        )
+      CollectionFee.toMinorUnits(item.finalFee) !==
+        CollectionFee.toMinorUnits(calculatedFee)
     ) {
       throw new AppError(
         409,
-        `Final fee is inconsistent for ${item.categoryName}`
+        `Final fee is inconsistent for ${item.categoryName}`,
       );
     }
 
-    actualWeights.push(
-      item.actualWeight
-    );
+    actualWeights.push(item.actualWeight);
 
     finalFees.push(calculatedFee);
   }
 
   return {
-    totalActualWeight:
-      CollectionFee.calculateTotalWeight(
-        actualWeights
-      ),
+    totalActualWeight: CollectionFee.calculateTotalWeight(actualWeights),
 
-    finalFee:
-      CollectionFee.calculateTotalFee(
-        finalFees
-      ),
+    finalFee: CollectionFee.calculateTotalFee(finalFees),
   };
 };
 
@@ -2129,16 +1783,15 @@ const collectWaste = async (
 
   payload: CollectWasteInput,
 
-  operator: IAuthenticatedUser
+  operator: IAuthenticatedUser,
 ) => {
-  const existingRequest =
-    await getOperatorRequestForUpdate(
-      requestId,
+  const existingRequest = await getOperatorRequestForUpdate(
+    requestId,
 
-      operator,
+    operator,
 
-      REQUEST_STATUS.COLLECTED
-    );
+    REQUEST_STATUS.COLLECTED,
+  );
 
   // Verify confirmed pickup schedule.
 
@@ -2150,18 +1803,17 @@ const collectWaste = async (
     throw new AppError(
       409,
 
-      "Collection request does not have a confirmed pickup schedule"
+      "Collection request does not have a confirmed pickup schedule",
     );
   }
 
   // Build actual collected waste items.
 
-  const collectedItems =
-    buildCollectedWasteItems(
-      existingRequest.items,
+  const collectedItems = buildCollectedWasteItems(
+    existingRequest.items,
 
-      payload.items
-    );
+    payload.items,
+  );
 
   // Calculate trusted collection pricing.
 
@@ -2169,105 +1821,82 @@ const collectWaste = async (
     totalActualWeight,
 
     finalFee,
-  } = calculateCollectedPricing(
-    collectedItems
-  );
+  } = calculateCollectedPricing(collectedItems);
 
   const now = new Date();
 
   // Record waste collection and
   // notify the customer atomically.
 
-  return withTransaction(
-    async (session) => {
-      const collectedRequest =
-        await CollectionRequest
-          .findOneAndUpdate(
-            {
-              _id:
-                existingRequest._id,
+  return withTransaction(async (session) => {
+    const collectedRequest = await CollectionRequest.findOneAndUpdate(
+      {
+        _id: existingRequest._id,
 
-              operatorId:
-                operator.userId,
+        operatorId: operator.userId,
 
-              assignedAt:
-                existingRequest.assignedAt,
+        assignedAt: existingRequest.assignedAt,
 
-              status:
-                REQUEST_STATUS.SCHEDULED,
+        status: REQUEST_STATUS.SCHEDULED,
 
-              paymentStatus:
-                PAYMENT_STATUS.UNPAID,
-            },
+        paymentStatus: PAYMENT_STATUS.UNPAID,
+      },
 
-            {
-              $set: {
-                items:
-                  collectedItems,
+      {
+        $set: {
+          items: collectedItems,
 
-                "pricing.totalActualWeight":
-                  totalActualWeight,
+          "pricing.totalActualWeight": totalActualWeight,
 
-                "pricing.finalFee":
-                  finalFee,
+          "pricing.finalFee": finalFee,
 
-                "collectionDetails.collectedAt":
-                  now,
+          "collectionDetails.collectedAt": now,
 
-                "collectionDetails.proofImage":
-                  payload.proofImage,
+          "collectionDetails.proofImage": payload.proofImage,
 
-                "collectionDetails.notes":
-                  payload.notes,
+          "collectionDetails.notes": payload.notes,
 
-                status:
-                  REQUEST_STATUS.COLLECTED,
-              },
+          status: REQUEST_STATUS.COLLECTED,
+        },
 
-              $push: {
-                statusHistory: {
-                  status:
-                    REQUEST_STATUS.COLLECTED,
+        $push: {
+          statusHistory: {
+            status: REQUEST_STATUS.COLLECTED,
 
-                  changedBy:
-                    operator.userId,
+            changedBy: operator.userId,
 
-                  note:
-                    "Actual waste weights recorded and final fees calculated",
+            note: "Actual waste weights recorded and final fees calculated",
 
-                  changedAt:
-                    now,
-                },
-              },
-            },
+            changedAt: now,
+          },
+        },
+      },
 
-            {
-              new: true,
+      {
+        new: true,
 
-              runValidators: true,
+        runValidators: true,
 
-              session,
-            }
-          )
-          .lean()
-          .exec();
+        session,
+      },
+    )
+      .lean()
+      .exec();
 
-      if (!collectedRequest) {
-        return throwRequestUpdateConflict();
-      }
-
-      // Notify the customer.
-
-      await CollectionRequestNotificationService
-        .notifyWasteCollected(
-          collectedRequest,
-
-          session
-        );
-
-      return collectedRequest;
+    if (!collectedRequest) {
+      return throwRequestUpdateConflict();
     }
-  );
+
+    // Notify the customer.
+
+    await CollectionRequestNotificationService.notifyWasteCollected(
+      collectedRequest,
+
+      session,
+    );
+
+    return collectedRequest;
+  });
 };
 
 // =====================================
@@ -2277,133 +1906,100 @@ const collectWaste = async (
 const confirmFinalFee = async (
   requestId: string,
   payload: ConfirmFinalFeeInput,
-  operator: IAuthenticatedUser
+  operator: IAuthenticatedUser,
 ) => {
   if (Object.keys(payload).length !== 0) {
     throw new AppError(
       400,
-      "Final fee confirmation does not accept a custom amount"
+      "Final fee confirmation does not accept a custom amount",
     );
   }
 
-  const existingRequest =
-    await getOperatorRequestForUpdate(
-      requestId,
-      operator,
-      REQUEST_STATUS.AWAITING_PAYMENT
-    );
+  const existingRequest = await getOperatorRequestForUpdate(
+    requestId,
+    operator,
+    REQUEST_STATUS.AWAITING_PAYMENT,
+  );
 
-  if (
-    !existingRequest.collectionDetails.collectedAt
-  ) {
-    throw new AppError(
-      409,
-      "Waste collection has not been recorded"
-    );
+  if (!existingRequest.collectionDetails.collectedAt) {
+    throw new AppError(409, "Waste collection has not been recorded");
   }
 
-  const {
-    totalActualWeight,
-    finalFee,
-  } = calculateCollectedPricing(
-    existingRequest.items
+  const { totalActualWeight, finalFee } = calculateCollectedPricing(
+    existingRequest.items,
   );
 
   if (
     existingRequest.pricing.totalActualWeight === null ||
-    existingRequest.pricing.totalActualWeight !==
-      totalActualWeight
+    existingRequest.pricing.totalActualWeight !== totalActualWeight
   ) {
-    throw new AppError(
-      409,
-      "Stored total actual weight is inconsistent"
-    );
+    throw new AppError(409, "Stored total actual weight is inconsistent");
   }
 
   if (
     existingRequest.pricing.finalFee === null ||
-    CollectionFee.toMinorUnits(
-      existingRequest.pricing.finalFee
-    ) !==
-      CollectionFee.toMinorUnits(
-        finalFee
-      )
+    CollectionFee.toMinorUnits(existingRequest.pricing.finalFee) !==
+      CollectionFee.toMinorUnits(finalFee)
   ) {
-    throw new AppError(
-      409,
-      "Stored final collection fee is inconsistent"
-    );
+    throw new AppError(409, "Stored final collection fee is inconsistent");
   }
 
   const now = new Date();
 
-  return withTransaction(
-    async (session) => {
-      const confirmedRequest =
-        await CollectionRequest
-          .findOneAndUpdate(
-            {
-              _id: existingRequest._id,
+  return withTransaction(async (session) => {
+    const confirmedRequest = await CollectionRequest.findOneAndUpdate(
+      {
+        _id: existingRequest._id,
 
-              operatorId: operator.userId,
+        operatorId: operator.userId,
 
-              assignedAt:
-                existingRequest.assignedAt,
+        assignedAt: existingRequest.assignedAt,
 
-              updatedAt:
-                existingRequest.updatedAt,
+        updatedAt: existingRequest.updatedAt,
 
-              status:
-                REQUEST_STATUS.COLLECTED,
+        status: REQUEST_STATUS.COLLECTED,
 
-              paymentStatus:
-                PAYMENT_STATUS.UNPAID,
-            },
-            {
-              $set: {
-                status:
-                  REQUEST_STATUS.AWAITING_PAYMENT,
-              },
+        paymentStatus: PAYMENT_STATUS.UNPAID,
+      },
+      {
+        $set: {
+          status: REQUEST_STATUS.AWAITING_PAYMENT,
+        },
 
-              $push: {
-                statusHistory: {
-                  status:
-                    REQUEST_STATUS.AWAITING_PAYMENT,
+        $push: {
+          statusHistory: {
+            status: REQUEST_STATUS.AWAITING_PAYMENT,
 
-                  changedBy:
-                    operator.userId,
+            changedBy: operator.userId,
 
-                  note:
-                    "Final collection fee confirmed. Awaiting customer payment.",
+            note: "Final collection fee confirmed. Awaiting customer payment.",
 
-                  changedAt: now,
-                },
-              },
-            },
-            {
-              new: true,
-              runValidators: true,
+            changedAt: now,
+          },
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
 
-              session,
-            }
-          )
-          .lean()
-          .exec();
+        session,
+      },
+    )
+      .lean()
+      .exec();
 
-      if (!confirmedRequest) {
-        return throwRequestUpdateConflict();
-      }
-
-      await CollectionRequestNotificationService
-        .notifyPaymentRequired(
-          confirmedRequest,
-
-          session
-        );
-
-      return confirmedRequest;
+    if (!confirmedRequest) {
+      return throwRequestUpdateConflict();
     }
-  );
+
+    await CollectionRequestNotificationService.notifyPaymentRequired(
+      confirmedRequest,
+
+      session,
+    );
+
+    return confirmedRequest;
+  });
 };
 
 // =====================================
