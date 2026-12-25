@@ -12,4 +12,5 @@ export interface IRecyclingCenter {
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
+  revision: number;
 }

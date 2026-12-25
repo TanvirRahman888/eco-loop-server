@@ -17,6 +17,14 @@ import type {
   AdminRecyclingCenterQuery,
 } from "../validations/recyclingCenter.validation.js";
 
+import {
+  withTransaction,
+} from "../utils/withTransaction.js";
+
+import {
+  lockRecyclingCenter,
+} from "../utils/lockRecyclingCenter.js";
+
 // =====================================
 // Active Recycling Center Projection
 // =====================================
@@ -478,80 +486,114 @@ const updateRecyclingCenter = async (
 // Delete or Deactivate Recycling Center
 // =====================================
 
+// =====================================
+// Delete or Deactivate Recycling Center
+// =====================================
+
 const deleteRecyclingCenter = async (
   id: string
 ) => {
-  // Check whether recycling center exists
-  const existingCenter =
-    await RecyclingCenter.findById(id);
+  return withTransaction(
+    async (session) => {
+      // Acquire a write lock before
+      // checking collection references.
 
-  if (!existingCenter) {
-    throw new AppError(
-      404,
-      "Recycling center not found"
-    );
-  }
+      const existingCenter =
+        await lockRecyclingCenter(
+          id,
 
-  // Check whether collection requests
-  // reference this recycling center
-  const referencedRequest =
-    await CollectionRequest.exists({
-      "items.recycling.recyclingCenterId":
-        existingCenter._id,
-    });
+          session
+        );
 
-  // Preserve referenced recycling centers
-  if (referencedRequest) {
-    const deactivatedCenter =
-      await RecyclingCenter.findByIdAndUpdate(
-        id,
-        {
-          $set: {
-            isActive: false,
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
+      if (!existingCenter) {
+        throw new AppError(
+          404,
+          "Recycling center not found"
+        );
+      }
+
+      // Check collection references
+      // using the same transaction.
+
+      const referencedRequest =
+        await CollectionRequest
+          .exists({
+            "items.recycling.recyclingCenterId":
+              existingCenter._id,
+          })
+          .session(session)
+          .exec();
+
+      // Preserve referenced centers.
+
+      if (referencedRequest) {
+        const deactivatedCenter =
+          await RecyclingCenter
+            .findByIdAndUpdate(
+              existingCenter._id,
+
+              {
+                $set: {
+                  isActive: false,
+                },
+              },
+
+              {
+                returnDocument: "after",
+
+                runValidators: true,
+
+                session,
+              }
+            );
+
+        if (!deactivatedCenter) {
+          throw new AppError(
+            404,
+            "Recycling center not found"
+          );
         }
-      );
 
-    if (!deactivatedCenter) {
-      throw new AppError(
-        404,
-        "Recycling center not found"
-      );
+        return {
+          action: "deactivated" as const,
+
+          message:
+            "Recycling center is used in collection requests and has been deactivated",
+
+          data: deactivatedCenter,
+        };
+      }
+
+      // Permanently delete only
+      // unreferenced recycling centers.
+
+      const deletedCenter =
+        await RecyclingCenter
+          .findByIdAndDelete(
+            existingCenter._id,
+
+            {
+              session,
+            }
+          );
+
+      if (!deletedCenter) {
+        throw new AppError(
+          404,
+          "Recycling center not found"
+        );
+      }
+
+      return {
+        action: "deleted" as const,
+
+        message:
+          "Recycling center deleted successfully",
+
+        data: deletedCenter,
+      };
     }
-
-    return {
-      action: "deactivated" as const,
-
-      message:
-        "Recycling center is used in collection requests and has been deactivated",
-
-      data: deactivatedCenter,
-    };
-  }
-
-  // Permanently delete unused recycling centers
-  const deletedCenter =
-    await RecyclingCenter.findByIdAndDelete(id);
-
-  if (!deletedCenter) {
-    throw new AppError(
-      404,
-      "Recycling center not found"
-    );
-  }
-
-  return {
-    action: "deleted" as const,
-
-    message:
-      "Recycling center deleted successfully",
-
-    data: deletedCenter,
-  };
+  );
 };
 
 // =====================================

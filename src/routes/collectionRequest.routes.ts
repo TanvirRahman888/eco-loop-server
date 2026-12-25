@@ -6,6 +6,10 @@ import {
 } from "../controllers/collectionRequest.controller.js";
 
 import {
+  RecyclingController,
+} from "../controllers/recycling.controller.js";
+
+import {
   USER_ROLES,
 } from "../constants/roles.js";
 
@@ -197,6 +201,28 @@ operatorRouter.patch(
   "/:id/confirm-fee",
   CollectionRequestController
     .confirmFinalFee
+);
+
+// =====================================
+// Operator: Process Waste Recycling
+// =====================================
+
+operatorRouter.patch(
+  "/:id/process-recycling",
+
+  RecyclingController
+    .processRecycling
+);
+
+// =====================================
+// Operator: Complete Collection Request
+// =====================================
+
+operatorRouter.patch(
+  "/:id/complete",
+
+  RecyclingController
+    .completeCollectionRequest
 );
 
 // =====================================

@@ -337,6 +337,56 @@ const notifyRequestCancelled = async (
     session,
   );
 };
+
+// =====================================
+// Recycling Completed
+// =====================================
+
+const notifyRecyclingCompleted = async (
+  request: IRequestNotificationSource,
+
+  session: ClientSession,
+): Promise<void> => {
+  await notifyRecipients(
+    [request.customerId],
+
+    request,
+
+    NOTIFICATION_TYPE.RECYCLING_COMPLETED,
+
+    "Waste recycling completed",
+
+    `Waste recycling for your collection request ${request.requestNumber} has been completed successfully.`,
+
+    session,
+  );
+};
+
+// =====================================
+// Collection Request Completed
+// =====================================
+
+const notifyRequestCompleted = async (
+  request: IRequestNotificationSource,
+
+  session: ClientSession,
+): Promise<void> => {
+  await notifyRecipients(
+    [request.customerId],
+
+    request,
+
+    NOTIFICATION_TYPE.REQUEST_COMPLETED,
+
+    "Collection request completed",
+
+    `Your collection request ${request.requestNumber} has been completed successfully. Thank you for contributing to a cleaner environment with EcoLoop.`,
+
+    session,
+  );
+};
+
+
 // =====================================
 // Export Notification Event Service
 // =====================================
@@ -359,4 +409,8 @@ export const CollectionRequestNotificationService = {
   notifyPaymentRequired,
 
   notifyRequestCancelled,
+
+  notifyRecyclingCompleted,
+
+  notifyRequestCompleted,
 };
