@@ -1,45 +1,118 @@
+
 import type { Types } from "mongoose";
 
-import type { PaymentStatus } from "../constants/statuses.js";
+import type {
+  PaymentGateway,
+  PaymentCurrency,
+  PaymentAttemptStatus,
+} from "../constants/payment.js";
 
-export type PaymentGateway = "stripe";
+// =====================================
+// Payment Type Exports
+// =====================================
 
-export type PaymentAttemptStatus = Exclude<PaymentStatus, "UNPAID">;
+export type {
+  PaymentGateway,
+  PaymentCurrency,
+  PaymentAttemptStatus,
+} from "../constants/payment.js";
+
+// =====================================
+// Payment Interface
+// =====================================
 
 export interface IPayment {
+  // Collection Request Reference
+
   requestId: Types.ObjectId;
 
   requestNumber: string;
 
   customerId: string;
 
+  // Payment Amount
+
   amount: number;
 
   amountInMinorUnits: number;
 
-  currency: string;
+  currency: PaymentCurrency;
+
+  // Payment Gateway
 
   gateway: PaymentGateway;
 
   paymentMethod: string;
 
-  transactionId: string | null;
+  // Merchant Transaction Reference
 
-  stripeSessionId: string | null;
+  transactionId: string;
 
-  stripePaymentIntentId: string | null;
+  // SSLCOMMERZ References
+
+  sslSessionKey: string | null;
+
+  sslValidationId: string | null;
+
+  sslBankTransactionId: string | null;
+
+  gatewayPageUrl: string | null;
+
+  // Gateway Response Information
+
+  gatewayStatus: string | null;
+
+  riskLevel: string | null;
+
+  riskTitle: string | null;
+
+  // Payment Status
 
   status: PaymentAttemptStatus;
+
+  // Payment Verification
 
   isVerified: boolean;
 
   verifiedAt: Date | null;
 
+  // Payment Outcome
+
   paidAt: Date | null;
 
+  failedAt: Date | null;
+
+  cancelledAt: Date | null;
+
   failureReason: string;
+
+  // Timestamps
 
   createdAt: Date;
 
   updatedAt: Date;
+}
+
+// =====================================
+// Payment Initiation Result
+// =====================================
+
+export interface IPaymentInitiationResult {
+  paymentId: string;
+
+  requestId: string;
+
+  requestNumber: string;
+
+  transactionId: string;
+
+  amount: number;
+
+  currency: PaymentCurrency;
+
+  gateway: PaymentGateway;
+
+  status: PaymentAttemptStatus;
+
+  gatewayPageUrl: string;
 }

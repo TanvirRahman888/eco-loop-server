@@ -29,9 +29,7 @@ const testCustomerId = `test-customer-${testId}`;
 // Duplicate Key Error Helper
 // =====================================
 
-const isDuplicateKeyError = (
-  error: unknown
-): boolean => {
+const isDuplicateKeyError = (error: unknown): boolean => {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -80,9 +78,7 @@ const checkDatabase = async (): Promise<void> => {
   try {
     await connectDB();
 
-    console.log(
-      "\nStarting EcoLoop database integration tests...\n"
-    );
+    console.log("\nStarting EcoLoop database integration tests...\n");
 
     // Initialize models and indexes
 
@@ -141,7 +137,7 @@ const checkDatabase = async (): Promise<void> => {
           createdBy: testAdminId,
         }),
 
-      isDuplicateKeyError
+      isDuplicateKeyError,
     );
 
     console.log("✓ Duplicate category slug rejected");
@@ -180,7 +176,7 @@ const checkDatabase = async (): Promise<void> => {
           createdBy: testAdminId,
         }),
 
-      isDuplicateKeyError
+      isDuplicateKeyError,
     );
 
     console.log("✓ Duplicate service area rejected");
@@ -209,20 +205,17 @@ const checkDatabase = async (): Promise<void> => {
 
     // Test category relationship
 
-    const populatedCenter =
-      await RecyclingCenter.findById(center._id)
-        .populate<{
-          acceptedCategories: {
-            name: string;
-          }[];
-        }>("acceptedCategories", "name");
+    const populatedCenter = await RecyclingCenter.findById(
+      center._id,
+    ).populate<{
+      acceptedCategories: {
+        name: string;
+      }[];
+    }>("acceptedCategories", "name");
 
     assert.ok(populatedCenter);
 
-    assert.equal(
-      populatedCenter.acceptedCategories[0]?.name,
-      category.name
-    );
+    assert.equal(populatedCenter.acceptedCategories[0]?.name, category.name);
 
     console.log("✓ Waste category relationship verified");
 
@@ -234,9 +227,7 @@ const checkDatabase = async (): Promise<void> => {
 
     const preferredDate = new Date();
 
-    preferredDate.setDate(
-      preferredDate.getDate() + 1
-    );
+    preferredDate.setDate(preferredDate.getDate() + 1);
 
     const request = await CollectionRequest.create({
       requestNumber: `ECO-TEST-${testId}`,
@@ -302,39 +293,27 @@ const checkDatabase = async (): Promise<void> => {
 
     // Test request retrieval
 
-    const savedRequest =
-      await CollectionRequest.findById(request._id);
+    const savedRequest = await CollectionRequest.findById(request._id);
 
     assert.ok(savedRequest);
 
-    assert.equal(
-      savedRequest.customerId,
-      testCustomerId
-    );
+    assert.equal(savedRequest.customerId, testCustomerId);
 
-    assert.equal(
-      savedRequest.status,
-      REQUEST_STATUS.REQUESTED
-    );
+    assert.equal(savedRequest.status, REQUEST_STATUS.REQUESTED);
 
     console.log("✓ Collection request retrieved");
 
     // Test category and service area relationships
 
-    const populatedRequest =
-      await CollectionRequest.findById(request._id)
-        .populate("items.categoryId")
-        .populate("pickup.areaId");
+    const populatedRequest = await CollectionRequest.findById(request._id)
+      .populate("items.categoryId")
+      .populate("pickup.areaId");
 
     assert.ok(populatedRequest);
 
-    assert.ok(
-      populatedRequest.populated("items.categoryId")
-    );
+    assert.ok(populatedRequest.populated("items.categoryId"));
 
-    assert.ok(
-      populatedRequest.populated("pickup.areaId")
-    );
+    assert.ok(populatedRequest.populated("pickup.areaId"));
 
     console.log("✓ Collection request references populated");
 
@@ -348,20 +327,13 @@ const checkDatabase = async (): Promise<void> => {
 
     await category.save();
 
-    const historicalRequest =
-      await CollectionRequest.findById(request._id);
+    const historicalRequest = await CollectionRequest.findById(request._id);
 
     assert.ok(historicalRequest);
 
-    assert.equal(
-      historicalRequest.items[0]?.pricePerKg,
-      15
-    );
+    assert.equal(historicalRequest.items[0]?.pricePerKg, 15);
 
-    assert.equal(
-      historicalRequest.pricing.estimatedFee,
-      150
-    );
+    assert.equal(historicalRequest.pricing.estimatedFee, 150);
 
     console.log("✓ Category price updated successfully");
 
@@ -385,65 +357,94 @@ const checkDatabase = async (): Promise<void> => {
       amountInMinorUnits: 15000,
     };
 
+    // =====================================
+    // Test 1: Create Pending Payment
+    // =====================================
+
     const payment = await Payment.create({
       ...paymentData,
+
+      transactionId: `test-first-${testId}`,
     });
 
-    assert.equal(
-      payment.status,
-      PAYMENT_STATUS.PENDING
-    );
+    assert.equal(payment.status, PAYMENT_STATUS.PENDING);
+
+    assert.equal(payment.gateway, "sslcommerz");
+
+    assert.equal(payment.isVerified, false);
+
+    assert.equal(payment.currency, "BDT");
 
     console.log("✓ Pending payment saved");
 
-    // Duplicate pending payment
+    // =====================================
+    // Test 2: Reject Duplicate Pending Payment
+    // =====================================
 
     await assert.rejects(
       () =>
         Payment.create({
           ...paymentData,
+
+          transactionId: `test-pending-duplicate-${testId}`,
         }),
 
-      isDuplicateKeyError
+      isDuplicateKeyError,
     );
 
     console.log("✓ Duplicate pending payment rejected");
 
-    // Mark the first attempt as failed
+    // =====================================
+    // Test 3: Mark First Attempt as Failed
+    // =====================================
 
     payment.status = PAYMENT_STATUS.FAILED;
 
-    payment.failureReason =
-      "Simulated integration test failure";
+    payment.failedAt = new Date();
+
+    payment.failureReason = "Simulated integration test failure";
 
     await payment.save();
 
+    assert.equal(payment.status, PAYMENT_STATUS.FAILED);
+
     console.log("✓ Failed payment attempt saved");
 
-    // Create another attempt
+    // =====================================
+    // Test 4: Create Retry Payment
+    // =====================================
 
     const retryPayment = await Payment.create({
       ...paymentData,
+
+      transactionId: `test-retry-${testId}`,
     });
 
     assert.ok(retryPayment._id);
 
+    assert.equal(retryPayment.status, PAYMENT_STATUS.PENDING);
+
     console.log("✓ Payment retry accepted");
 
-    // Simulate a verified payment record
+    // =====================================
+    // Test 5: Simulate Verified Payment
+    // =====================================
 
     retryPayment.status = PAYMENT_STATUS.PAID;
 
     retryPayment.isVerified = true;
 
-    retryPayment.transactionId =
-      `test-transaction-${testId}`;
+    retryPayment.sslSessionKey = `test-session-${testId}`;
 
-    retryPayment.stripeSessionId =
-      `cs_test_${testId}`;
+    retryPayment.sslValidationId = `test-validation-${testId}`;
 
-    retryPayment.stripePaymentIntentId =
-      `pi_test_${testId}`;
+    retryPayment.sslBankTransactionId = `test-bank-${testId}`;
+
+    retryPayment.gatewayStatus = "VALID";
+
+    retryPayment.paymentMethod = "TEST";
+
+    retryPayment.riskLevel = "0";
 
     retryPayment.verifiedAt = new Date();
 
@@ -451,9 +452,15 @@ const checkDatabase = async (): Promise<void> => {
 
     await retryPayment.save();
 
+    assert.equal(retryPayment.status, PAYMENT_STATUS.PAID);
+
+    assert.equal(retryPayment.isVerified, true);
+
     console.log("✓ Verified payment test record saved");
 
-    // Test duplicate successful payment
+    // =====================================
+    // Test 6: Reject Duplicate Paid Payment
+    // =====================================
 
     await assert.rejects(
       () =>
@@ -462,8 +469,9 @@ const checkDatabase = async (): Promise<void> => {
 
           status: PAYMENT_STATUS.PAID,
 
-          transactionId:
-            `duplicate-transaction-${testId}`,
+          transactionId: `test-paid-duplicate-${testId}`,
+
+          sslValidationId: `test-validation-duplicate-${testId}`,
 
           isVerified: true,
 
@@ -472,12 +480,31 @@ const checkDatabase = async (): Promise<void> => {
           paidAt: new Date(),
         }),
 
-      isDuplicateKeyError
+      isDuplicateKeyError,
     );
 
     console.log("✓ Duplicate successful payment rejected");
 
-    // Test duplicate transaction reference
+    // =====================================
+    // Test 7: Reject Pending Payment After Paid
+    // =====================================
+
+    await assert.rejects(
+      () =>
+        Payment.create({
+          ...paymentData,
+
+          transactionId: `test-pending-after-paid-${testId}`,
+        }),
+
+      isDuplicateKeyError,
+    );
+
+    console.log("✓ Pending payment after successful payment rejected");
+
+    // =====================================
+    // Test 8: Reject Duplicate Transaction ID
+    // =====================================
 
     await assert.rejects(
       () =>
@@ -486,14 +513,101 @@ const checkDatabase = async (): Promise<void> => {
 
           status: PAYMENT_STATUS.FAILED,
 
-          transactionId:
-            retryPayment.transactionId,
+          transactionId: retryPayment.transactionId,
+
+          failedAt: new Date(),
+
+          failureReason: "Simulated duplicate transaction test",
         }),
 
-      isDuplicateKeyError
+      isDuplicateKeyError,
     );
 
     console.log("✓ Duplicate transaction ID rejected");
+
+    // =====================================
+    // Test 9: Reject Duplicate Session Key
+    // =====================================
+
+    await assert.rejects(
+      () =>
+        Payment.create({
+          ...paymentData,
+
+          status: PAYMENT_STATUS.FAILED,
+
+          transactionId: `test-session-duplicate-${testId}`,
+
+          sslSessionKey: retryPayment.sslSessionKey,
+
+          failedAt: new Date(),
+
+          failureReason: "Simulated duplicate session test",
+        }),
+
+      isDuplicateKeyError,
+    );
+
+    console.log("✓ Duplicate gateway session key rejected");
+
+    // =====================================
+    // Test 10: Reject Duplicate Validation ID
+    // =====================================
+
+    await assert.rejects(
+      () =>
+        Payment.create({
+          ...paymentData,
+
+          status: PAYMENT_STATUS.FAILED,
+
+          transactionId: `test-val-duplicate-${testId}`,
+
+          sslValidationId: retryPayment.sslValidationId,
+
+          failedAt: new Date(),
+
+          failureReason: "Simulated duplicate validation test",
+        }),
+
+      isDuplicateKeyError,
+    );
+
+    console.log("✓ Duplicate gateway validation ID rejected");
+
+    // =====================================
+    // Test 11: Verify Payment Attempt History
+    // =====================================
+
+    const paymentAttempts = await Payment.find({
+      requestId: request._id,
+
+      customerId: testCustomerId,
+    });
+
+    assert.equal(paymentAttempts.length, 2);
+
+    const successfulPaymentCount = await Payment.countDocuments({
+      requestId: request._id,
+
+      status: PAYMENT_STATUS.PAID,
+    });
+
+    assert.equal(successfulPaymentCount, 1);
+
+    const pendingPaymentCount = await Payment.countDocuments({
+      requestId: request._id,
+
+      status: PAYMENT_STATUS.PENDING,
+    });
+
+    assert.equal(pendingPaymentCount, 0);
+
+    console.log("✓ Payment attempt history verified");
+
+    console.log("✓ Only one successful payment exists");
+
+    console.log("✓ All payment constraint tests passed");
 
     // =====================================
     // 7. Notification
@@ -517,12 +631,11 @@ const checkDatabase = async (): Promise<void> => {
 
     console.log("✓ Notification saved");
 
-    const unreadCount =
-      await Notification.countDocuments({
-        userId: testCustomerId,
+    const unreadCount = await Notification.countDocuments({
+      userId: testCustomerId,
 
-        isRead: false,
-      });
+      isRead: false,
+    });
 
     assert.equal(unreadCount, 1);
 
@@ -534,12 +647,11 @@ const checkDatabase = async (): Promise<void> => {
 
     await notification.save();
 
-    const updatedUnreadCount =
-      await Notification.countDocuments({
-        userId: testCustomerId,
+    const updatedUnreadCount = await Notification.countDocuments({
+      userId: testCustomerId,
 
-        isRead: false,
-      });
+      isRead: false,
+    });
 
     assert.equal(updatedUnreadCount, 0);
 
@@ -560,10 +672,7 @@ const checkDatabase = async (): Promise<void> => {
 
     console.log("\nAll database integration tests passed!");
   } catch (error: unknown) {
-    console.error(
-      "\nDatabase integration test failed:",
-      error
-    );
+    console.error("\nDatabase integration test failed:", error);
 
     process.exitCode = 1;
   } finally {

@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import mongoose from "mongoose";
 
@@ -26,6 +25,10 @@ import {
   adminCollectionRequestRoutes,
   operatorCollectionRequestRoutes,
 } from "./collectionRequest.routes.js";
+
+import {
+  customerPaymentRoutes,
+} from "./payment.routes.js";
 
 const router = Router();
 
@@ -149,6 +152,15 @@ router.use(
 router.use(
   "/operator/collection-requests",
   operatorCollectionRequestRoutes
+);
+
+// =====================================
+// Customer Payment Routes
+// =====================================
+
+router.use(
+  "/payments",
+  customerPaymentRoutes
 );
 
 // =====================================
