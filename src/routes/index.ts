@@ -1,5 +1,5 @@
-
 import { Router } from "express";
+
 import mongoose from "mongoose";
 
 import sendResponse from "../utils/sendResponse.js";
@@ -31,6 +31,8 @@ import {
   customerPaymentRoutes,
   adminPaymentRoutes,
 } from "./payment.routes.js";
+
+import notificationRoutes from "./notification.routes.js";
 
 const router = Router();
 
@@ -156,8 +158,6 @@ router.use(
   operatorCollectionRequestRoutes
 );
 
-
-
 // =====================================
 // Customer Payment Routes
 // =====================================
@@ -174,6 +174,16 @@ router.use(
 router.use(
   "/admin/payments",
   adminPaymentRoutes
+);
+
+// =====================================
+// Personal Notification Routes
+// Customer, Operator and Admin
+// =====================================
+
+router.use(
+  "/notifications",
+  notificationRoutes
 );
 
 // =====================================
