@@ -1,7 +1,19 @@
-
 import dotenv from "dotenv";
 
 dotenv.config();
+
+// =====================================
+// Supported Runtime Environments
+// =====================================
+
+const NODE_ENV_VALUES = [
+  "development",
+  "test",
+  "production",
+] as const;
+
+type NodeEnvironment =
+  (typeof NODE_ENV_VALUES)[number];
 
 // =====================================
 // Environment Configuration Interface
@@ -9,9 +21,12 @@ dotenv.config();
 
 interface EnvironmentConfig {
   port: number;
-  nodeEnv: string;
+  nodeEnv: NodeEnvironment;
+  isProduction: boolean;
+
   clientUrl: string;
   serverUrl: string;
+
   mongodbUri: string;
   dbName: string;
 
@@ -47,6 +62,55 @@ const getRequiredEnv = (key: string): string => {
 };
 
 // =====================================
+// Runtime Environment Validation
+// =====================================
+
+const getNodeEnvironment = (): NodeEnvironment => {
+  const value =
+    process.env.NODE_ENV ?? "development";
+
+  if (
+    !NODE_ENV_VALUES.includes(
+      value as NodeEnvironment
+    )
+  ) {
+    throw new Error(
+      "Invalid NODE_ENV. Expected development, test or production"
+    );
+  }
+
+  return value as NodeEnvironment;
+};
+
+// =====================================
+// Server Port Validation
+// =====================================
+
+const getPort = (): number => {
+  const value = process.env.PORT ?? "5000";
+
+  if (!/^\d+$/.test(value)) {
+    throw new Error(
+      "Invalid PORT environment variable"
+    );
+  }
+
+  const port = Number(value);
+
+  if (
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535
+  ) {
+    throw new Error(
+      "PORT must be between 1 and 65535"
+    );
+  }
+
+  return port;
+};
+
+// =====================================
 // Boolean Environment Variable
 // =====================================
 
@@ -69,7 +133,7 @@ const getBooleanEnv = (key: string): boolean => {
 };
 
 // =====================================
-// URL Environment Variable
+// Base URL Validation
 // =====================================
 
 const getUrlEnv = (key: string): string => {
@@ -98,62 +162,126 @@ const getUrlEnv = (key: string): string => {
     parsedUrl.username ||
     parsedUrl.password ||
     parsedUrl.search ||
-    parsedUrl.hash
+    parsedUrl.hash ||
+    parsedUrl.pathname !== "/"
   ) {
     throw new Error(
-      `Invalid base URL environment variable: ${key}`
+      `Expected an origin URL without credentials, path, query or fragment: ${key}`
     );
   }
 
-  return parsedUrl.href.replace(/\/+$/, "");
+  return parsedUrl.origin;
 };
 
 // =====================================
-// Server Port Validation
+// MongoDB URI Validation
 // =====================================
 
-const port = Number(process.env.PORT ?? 5000);
+const getMongoDbUri = (): string => {
+  const value =
+    getRequiredEnv("MONGODB_URI").trim();
 
-if (
-  !Number.isInteger(port) ||
-  port < 1 ||
-  port > 65535
-) {
-  throw new Error(
-    "Invalid PORT environment variable"
+  if (
+    !value.startsWith("mongodb://") &&
+    !value.startsWith("mongodb+srv://")
+  ) {
+    throw new Error(
+      "Invalid MONGODB_URI protocol"
+    );
+  }
+
+  return value;
+};
+
+// =====================================
+// Database Name Validation
+// =====================================
+
+const getDatabaseName = (): string => {
+  const value =
+    getRequiredEnv("DB_NAME").trim();
+
+  if (!/^[a-zA-Z0-9_-]{1,63}$/.test(value)) {
+    throw new Error(
+      "Invalid DB_NAME environment variable"
+    );
+  }
+
+  const reservedNames = [
+    "admin",
+    "local",
+    "config",
+  ];
+
+  if (
+    reservedNames.includes(
+      value.toLowerCase()
+    )
+  ) {
+    throw new Error(
+      "DB_NAME cannot be a reserved MongoDB database"
+    );
+  }
+
+  return value;
+};
+
+// =====================================
+// Better Auth Secret Validation
+// =====================================
+
+const getBetterAuthSecret = (): string => {
+  const value = getRequiredEnv(
+    "BETTER_AUTH_SECRET"
   );
-}
+
+  if (value.length < 32) {
+    throw new Error(
+      "BETTER_AUTH_SECRET must contain at least 32 characters"
+    );
+  }
+
+  if (value !== value.trim()) {
+    throw new Error(
+      "BETTER_AUTH_SECRET cannot contain surrounding whitespace"
+    );
+  }
+
+  return value;
+};
 
 // =====================================
-// Environment Configuration
+// Runtime Configuration
 // =====================================
+
+const nodeEnv = getNodeEnvironment();
 
 const config: EnvironmentConfig = {
-  port,
+  port: getPort(),
 
-  nodeEnv: process.env.NODE_ENV || "development",
+  nodeEnv,
 
-  clientUrl: getRequiredEnv("CLIENT_URL"),
+  isProduction: nodeEnv === "production",
 
-  serverUrl: getRequiredEnv("SERVER_URL"),
+  clientUrl: getUrlEnv("CLIENT_URL"),
 
-  mongodbUri: getRequiredEnv("MONGODB_URI"),
+  serverUrl: getUrlEnv("SERVER_URL"),
 
-  dbName: getRequiredEnv("DB_NAME"),
+  mongodbUri: getMongoDbUri(),
+
+  dbName: getDatabaseName(),
 
   // Better Auth
-  betterAuthSecret: getRequiredEnv(
-    "BETTER_AUTH_SECRET"
-  ),
+  betterAuthSecret: getBetterAuthSecret(),
 
-  betterAuthUrl: getRequiredEnv(
+  betterAuthUrl: getUrlEnv(
     "BETTER_AUTH_URL"
   ),
 
   // Google OAuth
   googleClientId: getRequiredEnv(
     "GOOGLE_CLIENT_ID"
-  ),
+  ).trim(),
 
   googleClientSecret: getRequiredEnv(
     "GOOGLE_CLIENT_SECRET"
@@ -162,7 +290,7 @@ const config: EnvironmentConfig = {
   // SSLCOMMERZ
   sslcommerzStoreId: getRequiredEnv(
     "SSLCOMMERZ_STORE_ID"
-  ),
+  ).trim(),
 
   sslcommerzStorePassword: getRequiredEnv(
     "SSLCOMMERZ_STORE_PASSWORD"
@@ -176,6 +304,33 @@ const config: EnvironmentConfig = {
     "SSLCOMMERZ_CALLBACK_BASE_URL"
   ),
 };
+
+// =====================================
+// Production HTTPS Validation
+// =====================================
+
+if (config.isProduction) {
+  const requiredHttpsUrls = [
+    ["CLIENT_URL", config.clientUrl],
+
+    ["SERVER_URL", config.serverUrl],
+
+    ["BETTER_AUTH_URL", config.betterAuthUrl],
+
+    [
+      "SSLCOMMERZ_CALLBACK_BASE_URL",
+      config.sslcommerzCallbackBaseUrl,
+    ],
+  ] as const;
+
+  for (const [key, value] of requiredHttpsUrls) {
+    if (!value.startsWith("https://")) {
+      throw new Error(
+        `${key} must use HTTPS in production`
+      );
+    }
+  }
+}
 
 // =====================================
 // Live Payment Configuration Validation
@@ -192,4 +347,8 @@ if (
   );
 }
 
-export default config;
+// =====================================
+// Prevent Runtime Configuration Mutation
+// =====================================
+
+export default Object.freeze(config);

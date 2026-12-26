@@ -225,20 +225,20 @@ export const auth = betterAuth({
   // =====================================
 
   advanced: {
-    cookiePrefix: SESSION_CONFIG.COOKIE_PREFIX,
+  cookiePrefix: SESSION_CONFIG.COOKIE_PREFIX,
 
-    useSecureCookies: config.nodeEnv === "production",
+  useSecureCookies: config.isProduction,
 
-    defaultCookieAttributes: {
-      httpOnly: true,
+  defaultCookieAttributes: {
+    httpOnly: true,
 
-      sameSite: "lax",
+    sameSite: "lax",
 
-      secure: config.nodeEnv === "production",
+    secure: config.isProduction,
 
-      path: "/",
-    },
+    path: "/",
   },
+},
 
   // =====================================
   // Authentication Plugins

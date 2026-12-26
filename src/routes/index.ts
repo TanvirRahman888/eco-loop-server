@@ -1,6 +1,18 @@
 import { Router } from "express";
 
-import mongoose from "mongoose";
+import {
+  checkDatabaseHealth,
+} from "../config/db.js";
+
+import {
+  checkAuthDatabaseHealth,
+} from "../config/authDb.js";
+
+import {
+  ServerLifecycle,
+} from "../utils/serverLifecycle.js";
+
+import catchAsync from "../utils/catchAsync.js";
 
 import sendResponse from "../utils/sendResponse.js";
 
@@ -52,32 +64,76 @@ const router = Router();
 // API Health Check
 // =====================================
 
-router.get("/health", (_req, res) => {
-  const isConnected =
-    mongoose.connection.readyState === 1;
+router.get(
+  "/health",
 
-  return sendResponse(res, {
-    statusCode: isConnected ? 200 : 503,
+  catchAsync(async (_req, res) => {
+    res.setHeader(
+      "Cache-Control",
 
-    success: isConnected,
+      "no-store, max-age=0"
+    );
 
-    message: isConnected
-      ? "EcoLoop API is running successfully"
-      : "Database is unavailable",
+    const [
+      applicationDatabaseReady,
 
-    data: {
-      server: "running",
+      authenticationDatabaseReady,
+    ] = await Promise.all([
+      checkDatabaseHealth(),
 
-      database: isConnected
-        ? "connected"
-        : "disconnected",
+      checkAuthDatabaseHealth(),
+    ]);
 
-      uptime: Math.floor(process.uptime()),
+    const lifecycle =
+      ServerLifecycle.getState();
 
-      timestamp: new Date().toISOString(),
-    },
-  });
-});
+    const isHealthy =
+      lifecycle.isReady &&
+      !lifecycle.isShuttingDown &&
+      applicationDatabaseReady &&
+      authenticationDatabaseReady;
+
+    const serverStatus =
+      lifecycle.isShuttingDown
+        ? "shutting-down"
+        : lifecycle.isReady
+          ? "running"
+          : "starting";
+
+    return sendResponse(res, {
+      statusCode: isHealthy ? 200 : 503,
+
+      success: isHealthy,
+
+      message: isHealthy
+        ? "EcoLoop API is running successfully"
+        : "EcoLoop API is temporarily unavailable",
+
+      data: {
+        server: serverStatus,
+
+        database:
+          applicationDatabaseReady
+            ? "connected"
+            : "disconnected",
+
+        authenticationDatabase:
+          authenticationDatabaseReady
+            ? "connected"
+            : "disconnected",
+
+        ready: isHealthy,
+
+        uptime: Math.floor(
+          process.uptime()
+        ),
+
+        timestamp:
+          new Date().toISOString(),
+      },
+    });
+  })
+);
 
 // =====================================
 // User Routes
