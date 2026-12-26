@@ -2,7 +2,10 @@ import mongoose from "mongoose";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-import connectDB from "../config/db.js";
+import {
+  connectTestDatabase,
+  TEST_DATABASES,
+} from "../testing/testDatabase.js";
 
 import {
   WasteCategory,
@@ -76,7 +79,7 @@ const cleanupTestData = async (): Promise<void> => {
 
 const checkDatabase = async (): Promise<void> => {
   try {
-    await connectDB();
+    await connectTestDatabase(TEST_DATABASES.GENERAL);
 
     console.log("\nStarting EcoLoop database integration tests...\n");
 
@@ -677,7 +680,10 @@ const checkDatabase = async (): Promise<void> => {
     process.exitCode = 1;
   } finally {
     try {
-      if (mongoose.connection.readyState === 1) {
+      if (
+        mongoose.connection.readyState === 1 &&
+        mongoose.connection.name === TEST_DATABASES.GENERAL
+      ) {
         console.log("\nCleaning up test documents...\n");
 
         await cleanupTestData();

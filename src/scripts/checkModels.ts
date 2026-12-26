@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import assert from "node:assert/strict";
 
-import connectDB from "../config/db.js";
+import {
+  connectTestDatabase,
+  TEST_DATABASES,
+} from "../testing/testDatabase.js";
 
 import {
   WasteCategory,
@@ -41,7 +44,9 @@ const expectValidationError = async (
 
 const checkModels = async (): Promise<void> => {
   try {
-    await connectDB();
+    await connectTestDatabase(
+  TEST_DATABASES.GENERAL
+);
 
     console.log("\nChecking EcoLoop models...\n");
 

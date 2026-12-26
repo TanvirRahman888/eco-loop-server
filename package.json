@@ -14,7 +14,8 @@
     "auth:jwt-check": "tsx src/scripts/checkJwt.ts",
     "auth:init-admin": "tsx src/scripts/initAdmin.ts",
     "auth:init-operator": "tsx src/scripts/initOperator.ts",
-    "auth:integration": "tsx src/scripts/checkAuth.ts"
+    "auth:integration": "tsx src/scripts/checkAuth.ts",
+    "db:auth-indexes": "tsx src/scripts/checkAuthIndexes.ts"
   },
   "keywords": [],
   "type": "module",

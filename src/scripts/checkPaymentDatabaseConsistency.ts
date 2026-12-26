@@ -78,7 +78,7 @@ const verifyTestDatabase = async (): Promise<void> => {
 
     const indexes = await payments.indexes();
 
-    assert.equal(indexes.length, 8);
+    assert.equal(indexes.length, 9);
 
     const expectedIndexNames = [
       "_id_",
@@ -89,6 +89,7 @@ const verifyTestDatabase = async (): Promise<void> => {
       "customerId_1_createdAt_-1",
       "requestId_1_createdAt_-1",
       "status_1_paidAt_1",
+      "customerId_1_status_1_paidAt_1",
     ];
 
     for (const name of expectedIndexNames) {
@@ -120,81 +121,54 @@ const verifyTestDatabase = async (): Promise<void> => {
       "sslValidationId_1",
     ];
     // =====================================
-// Verify Unique Index Definitions
-// =====================================
+    // Verify Unique Index Definitions
+    // =====================================
 
-const transactionIndex =
-  indexes.find(
-    (index) =>
-      index.name ===
-      "unique_payment_transaction_id"
-  );
+    const transactionIndex = indexes.find(
+      (index) => index.name === "unique_payment_transaction_id",
+    );
 
-assert.ok(transactionIndex);
+    assert.ok(transactionIndex);
 
-assert.deepEqual(
-  transactionIndex.key,
-  {
-    transactionId: 1,
-  }
-);
+    assert.deepEqual(transactionIndex.key, {
+      transactionId: 1,
+    });
 
-assert.equal(
-  transactionIndex.partialFilterExpression,
-  undefined
-);
+    assert.equal(transactionIndex.partialFilterExpression, undefined);
 
-const sessionIndex =
-  indexes.find(
-    (index) =>
-      index.name === "sslSessionKey_1"
-  );
+    const sessionIndex = indexes.find(
+      (index) => index.name === "sslSessionKey_1",
+    );
 
-assert.ok(sessionIndex);
+    assert.ok(sessionIndex);
 
-assert.deepEqual(
-  sessionIndex.key,
-  {
-    sslSessionKey: 1,
-  }
-);
+    assert.deepEqual(sessionIndex.key, {
+      sslSessionKey: 1,
+    });
 
-assert.deepEqual(
-  sessionIndex.partialFilterExpression,
-  {
-    sslSessionKey: {
-      $type: "string",
-    },
-  }
-);
+    assert.deepEqual(sessionIndex.partialFilterExpression, {
+      sslSessionKey: {
+        $type: "string",
+      },
+    });
 
-const validationIndex =
-  indexes.find(
-    (index) =>
-      index.name === "sslValidationId_1"
-  );
+    const validationIndex = indexes.find(
+      (index) => index.name === "sslValidationId_1",
+    );
 
-assert.ok(validationIndex);
+    assert.ok(validationIndex);
 
-assert.deepEqual(
-  validationIndex.key,
-  {
-    sslValidationId: 1,
-  }
-);
+    assert.deepEqual(validationIndex.key, {
+      sslValidationId: 1,
+    });
 
-assert.deepEqual(
-  validationIndex.partialFilterExpression,
-  {
-    sslValidationId: {
-      $type: "string",
-    },
-  }
-);
+    assert.deepEqual(validationIndex.partialFilterExpression, {
+      sslValidationId: {
+        $type: "string",
+      },
+    });
 
-console.log(
-  "[PASS] Unique payment index definitions verified"
-);
+    console.log("[PASS] Unique payment index definitions verified");
 
     for (const name of uniqueIndexNames) {
       const index = indexes.find((item) => item.name === name);
@@ -203,6 +177,31 @@ console.log(
 
       assert.equal(index.unique, true);
     }
+
+    // =====================================
+    // Verify Customer Financial Dashboard Index
+    // =====================================
+
+    const customerFinancialIndex = indexes.find(
+      (index) => index.name === "customerId_1_status_1_paidAt_1",
+    );
+
+    assert.ok(
+      customerFinancialIndex,
+      "Customer financial dashboard index is missing",
+    );
+
+    assert.deepEqual(Object.entries(customerFinancialIndex.key), [
+      ["customerId", 1],
+      ["status", 1],
+      ["paidAt", 1],
+    ]);
+
+    assert.notEqual(customerFinancialIndex.unique, true);
+
+    assert.equal(customerFinancialIndex.partialFilterExpression, undefined);
+
+    console.log("[PASS] Customer financial dashboard index verified");
 
     console.log("Total payment indexes:", indexes.length);
 
@@ -219,7 +218,7 @@ console.log(
       { depth: null },
     );
 
-    console.log("[PASS] All 8 payment indexes verified");
+    console.log("[PASS] All 9 payment indexes verified");
 
     console.log("[PASS] Active payment uniqueness constraint verified");
   } finally {
