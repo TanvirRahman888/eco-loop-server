@@ -77,6 +77,34 @@ export const auth = betterAuth({
   trustedOrigins: [config.clientUrl, config.betterAuthUrl],
 
   // =====================================
+  // Authentication Rate Limiting
+  // =====================================
+
+  rateLimit: {
+    enabled: true,
+
+    window: 60,
+
+    max: 100,
+
+    storage: "memory",
+
+    customRules: {
+      "/sign-in/email": {
+        window: 60,
+
+        max: 5,
+      },
+
+      "/sign-up/email": {
+        window: 60,
+
+        max: 5,
+      },
+    },
+  },
+
+  // =====================================
   // Email and Password Authentication
   // =====================================
 
@@ -220,25 +248,25 @@ export const auth = betterAuth({
     },
   },
 
-  // =====================================
+  /// =====================================
   // Advanced Security Configuration
   // =====================================
 
   advanced: {
-  cookiePrefix: SESSION_CONFIG.COOKIE_PREFIX,
+    cookiePrefix: SESSION_CONFIG.COOKIE_PREFIX,
 
-  useSecureCookies: config.isProduction,
+    useSecureCookies: config.isProduction,
 
-  defaultCookieAttributes: {
-    httpOnly: true,
+    defaultCookieAttributes: {
+      httpOnly: true,
 
-    sameSite: "lax",
+      sameSite: config.authCookieSameSite,
 
-    secure: config.isProduction,
+      secure: config.isProduction,
 
-    path: "/",
+      path: "/",
+    },
   },
-},
 
   // =====================================
   // Authentication Plugins

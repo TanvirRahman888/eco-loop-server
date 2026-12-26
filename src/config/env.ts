@@ -6,14 +6,13 @@ dotenv.config();
 // Supported Runtime Environments
 // =====================================
 
-const NODE_ENV_VALUES = [
-  "development",
-  "test",
-  "production",
-] as const;
+const NODE_ENV_VALUES = ["development", "test", "production"] as const;
 
-type NodeEnvironment =
-  (typeof NODE_ENV_VALUES)[number];
+type NodeEnvironment = (typeof NODE_ENV_VALUES)[number];
+
+const AUTH_COOKIE_SAME_SITE_VALUES = ["lax", "none"] as const;
+
+type AuthCookieSameSite = (typeof AUTH_COOKIE_SAME_SITE_VALUES)[number];
 
 // =====================================
 // Environment Configuration Interface
@@ -33,6 +32,7 @@ interface EnvironmentConfig {
   // Better Auth
   betterAuthSecret: string;
   betterAuthUrl: string;
+  authCookieSameSite: AuthCookieSameSite;
 
   // Google OAuth
   googleClientId: string;
@@ -53,9 +53,7 @@ const getRequiredEnv = (key: string): string => {
   const value = process.env[key];
 
   if (!value || !value.trim()) {
-    throw new Error(
-      `Missing required environment variable: ${key}`
-    );
+    throw new Error(`Missing required environment variable: ${key}`);
   }
 
   return value;
@@ -66,16 +64,11 @@ const getRequiredEnv = (key: string): string => {
 // =====================================
 
 const getNodeEnvironment = (): NodeEnvironment => {
-  const value =
-    process.env.NODE_ENV ?? "development";
+  const value = process.env.NODE_ENV ?? "development";
 
-  if (
-    !NODE_ENV_VALUES.includes(
-      value as NodeEnvironment
-    )
-  ) {
+  if (!NODE_ENV_VALUES.includes(value as NodeEnvironment)) {
     throw new Error(
-      "Invalid NODE_ENV. Expected development, test or production"
+      "Invalid NODE_ENV. Expected development, test or production",
     );
   }
 
@@ -90,21 +83,13 @@ const getPort = (): number => {
   const value = process.env.PORT ?? "5000";
 
   if (!/^\d+$/.test(value)) {
-    throw new Error(
-      "Invalid PORT environment variable"
-    );
+    throw new Error("Invalid PORT environment variable");
   }
 
   const port = Number(value);
 
-  if (
-    !Number.isInteger(port) ||
-    port < 1 ||
-    port > 65535
-  ) {
-    throw new Error(
-      "PORT must be between 1 and 65535"
-    );
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("PORT must be between 1 and 65535");
   }
 
   return port;
@@ -115,9 +100,7 @@ const getPort = (): number => {
 // =====================================
 
 const getBooleanEnv = (key: string): boolean => {
-  const value = getRequiredEnv(key)
-    .trim()
-    .toLowerCase();
+  const value = getRequiredEnv(key).trim().toLowerCase();
 
   if (value === "true") {
     return true;
@@ -128,7 +111,7 @@ const getBooleanEnv = (key: string): boolean => {
   }
 
   throw new Error(
-    `Invalid boolean environment variable: ${key}. Expected true or false`
+    `Invalid boolean environment variable: ${key}. Expected true or false`,
   );
 };
 
@@ -144,18 +127,11 @@ const getUrlEnv = (key: string): string => {
   try {
     parsedUrl = new URL(value);
   } catch {
-    throw new Error(
-      `Invalid URL environment variable: ${key}`
-    );
+    throw new Error(`Invalid URL environment variable: ${key}`);
   }
 
-  if (
-    parsedUrl.protocol !== "http:" &&
-    parsedUrl.protocol !== "https:"
-  ) {
-    throw new Error(
-      `Invalid URL protocol for environment variable: ${key}`
-    );
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new Error(`Invalid URL protocol for environment variable: ${key}`);
   }
 
   if (
@@ -166,7 +142,7 @@ const getUrlEnv = (key: string): string => {
     parsedUrl.pathname !== "/"
   ) {
     throw new Error(
-      `Expected an origin URL without credentials, path, query or fragment: ${key}`
+      `Expected an origin URL without credentials, path, query or fragment: ${key}`,
     );
   }
 
@@ -178,16 +154,10 @@ const getUrlEnv = (key: string): string => {
 // =====================================
 
 const getMongoDbUri = (): string => {
-  const value =
-    getRequiredEnv("MONGODB_URI").trim();
+  const value = getRequiredEnv("MONGODB_URI").trim();
 
-  if (
-    !value.startsWith("mongodb://") &&
-    !value.startsWith("mongodb+srv://")
-  ) {
-    throw new Error(
-      "Invalid MONGODB_URI protocol"
-    );
+  if (!value.startsWith("mongodb://") && !value.startsWith("mongodb+srv://")) {
+    throw new Error("Invalid MONGODB_URI protocol");
   }
 
   return value;
@@ -198,29 +168,16 @@ const getMongoDbUri = (): string => {
 // =====================================
 
 const getDatabaseName = (): string => {
-  const value =
-    getRequiredEnv("DB_NAME").trim();
+  const value = getRequiredEnv("DB_NAME").trim();
 
   if (!/^[a-zA-Z0-9_-]{1,63}$/.test(value)) {
-    throw new Error(
-      "Invalid DB_NAME environment variable"
-    );
+    throw new Error("Invalid DB_NAME environment variable");
   }
 
-  const reservedNames = [
-    "admin",
-    "local",
-    "config",
-  ];
+  const reservedNames = ["admin", "local", "config"];
 
-  if (
-    reservedNames.includes(
-      value.toLowerCase()
-    )
-  ) {
-    throw new Error(
-      "DB_NAME cannot be a reserved MongoDB database"
-    );
+  if (reservedNames.includes(value.toLowerCase())) {
+    throw new Error("DB_NAME cannot be a reserved MongoDB database");
   }
 
   return value;
@@ -231,23 +188,33 @@ const getDatabaseName = (): string => {
 // =====================================
 
 const getBetterAuthSecret = (): string => {
-  const value = getRequiredEnv(
-    "BETTER_AUTH_SECRET"
-  );
+  const value = getRequiredEnv("BETTER_AUTH_SECRET");
 
   if (value.length < 32) {
-    throw new Error(
-      "BETTER_AUTH_SECRET must contain at least 32 characters"
-    );
+    throw new Error("BETTER_AUTH_SECRET must contain at least 32 characters");
   }
 
   if (value !== value.trim()) {
-    throw new Error(
-      "BETTER_AUTH_SECRET cannot contain surrounding whitespace"
-    );
+    throw new Error("BETTER_AUTH_SECRET cannot contain surrounding whitespace");
   }
 
   return value;
+};
+
+// =====================================
+// Authentication Cookie Policy
+// =====================================
+
+const getAuthCookieSameSite = (): AuthCookieSameSite => {
+  const value = (process.env.AUTH_COOKIE_SAME_SITE ?? "lax")
+    .trim()
+    .toLowerCase();
+
+  if (!AUTH_COOKIE_SAME_SITE_VALUES.includes(value as AuthCookieSameSite)) {
+    throw new Error("AUTH_COOKIE_SAME_SITE must be lax or none");
+  }
+
+  return value as AuthCookieSameSite;
 };
 
 // =====================================
@@ -274,35 +241,23 @@ const config: EnvironmentConfig = {
   // Better Auth
   betterAuthSecret: getBetterAuthSecret(),
 
-  betterAuthUrl: getUrlEnv(
-    "BETTER_AUTH_URL"
-  ),
+  betterAuthUrl: getUrlEnv("BETTER_AUTH_URL"),
+
+  authCookieSameSite: getAuthCookieSameSite(),
 
   // Google OAuth
-  googleClientId: getRequiredEnv(
-    "GOOGLE_CLIENT_ID"
-  ).trim(),
+  googleClientId: getRequiredEnv("GOOGLE_CLIENT_ID").trim(),
 
-  googleClientSecret: getRequiredEnv(
-    "GOOGLE_CLIENT_SECRET"
-  ),
+  googleClientSecret: getRequiredEnv("GOOGLE_CLIENT_SECRET"),
 
   // SSLCOMMERZ
-  sslcommerzStoreId: getRequiredEnv(
-    "SSLCOMMERZ_STORE_ID"
-  ).trim(),
+  sslcommerzStoreId: getRequiredEnv("SSLCOMMERZ_STORE_ID").trim(),
 
-  sslcommerzStorePassword: getRequiredEnv(
-    "SSLCOMMERZ_STORE_PASSWORD"
-  ),
+  sslcommerzStorePassword: getRequiredEnv("SSLCOMMERZ_STORE_PASSWORD"),
 
-  sslcommerzIsLive: getBooleanEnv(
-    "SSLCOMMERZ_IS_LIVE"
-  ),
+  sslcommerzIsLive: getBooleanEnv("SSLCOMMERZ_IS_LIVE"),
 
-  sslcommerzCallbackBaseUrl: getUrlEnv(
-    "SSLCOMMERZ_CALLBACK_BASE_URL"
-  ),
+  sslcommerzCallbackBaseUrl: getUrlEnv("SSLCOMMERZ_CALLBACK_BASE_URL"),
 };
 
 // =====================================
@@ -317,17 +272,12 @@ if (config.isProduction) {
 
     ["BETTER_AUTH_URL", config.betterAuthUrl],
 
-    [
-      "SSLCOMMERZ_CALLBACK_BASE_URL",
-      config.sslcommerzCallbackBaseUrl,
-    ],
+    ["SSLCOMMERZ_CALLBACK_BASE_URL", config.sslcommerzCallbackBaseUrl],
   ] as const;
 
   for (const [key, value] of requiredHttpsUrls) {
     if (!value.startsWith("https://")) {
-      throw new Error(
-        `${key} must use HTTPS in production`
-      );
+      throw new Error(`${key} must use HTTPS in production`);
     }
   }
 }
@@ -338,12 +288,18 @@ if (config.isProduction) {
 
 if (
   config.sslcommerzIsLive &&
-  !config.sslcommerzCallbackBaseUrl.startsWith(
-    "https://"
-  )
+  !config.sslcommerzCallbackBaseUrl.startsWith("https://")
 ) {
+  throw new Error("SSLCOMMERZ live mode requires an HTTPS callback base URL");
+}
+
+// =====================================
+// Authentication Cookie Security
+// =====================================
+
+if (config.authCookieSameSite === "none" && !config.isProduction) {
   throw new Error(
-    "SSLCOMMERZ live mode requires an HTTPS callback base URL"
+    "AUTH_COOKIE_SAME_SITE=none requires production secure cookies",
   );
 }
 

@@ -1,9 +1,6 @@
-
 import express from "express";
 
-import type {
-  Application,
-} from "express";
+import type { Application } from "express";
 
 import cors from "cors";
 
@@ -13,28 +10,25 @@ import morgan from "morgan";
 
 import cookieParser from "cookie-parser";
 
-import {
-  toNodeHandler,
-} from "better-auth/node";
+import { toNodeHandler } from "better-auth/node";
 
 import config from "./config/env.js";
 
-import {
-  auth,
-} from "./lib/auth.js";
+import { auth } from "./lib/auth.js";
 
 import router from "./routes/index.js";
 
-import {
-  gatewayPaymentRoutes,
-} from "./routes/payment.routes.js";
+import { gatewayPaymentRoutes } from "./routes/payment.routes.js";
 
 import notFound from "./middlewares/notFound.js";
 
 import errorHandler from "./middlewares/errorHandler.js";
 
-const app: Application =
-  express();
+import ensureDatabaseReady from "./middlewares/ensureDatabaseReady.js";
+
+import { ApiRateLimit } from "./middlewares/apiRateLimit.js";
+
+const app: Application = express();
 
 // =====================================
 // Security Middleware
@@ -54,20 +48,10 @@ app.use(
 
     credentials: true,
 
-    methods: [
-      "GET",
-      "POST",
-      "PUT",
-      "PATCH",
-      "DELETE",
-      "OPTIONS",
-    ],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-    ],
-  })
+    allowedHeaders: ["Content-Type", "Authorization"],
+  }),
 );
 
 // =====================================
@@ -77,11 +61,35 @@ app.use(
 // Do not log request URLs, query strings,
 // headers, cookies, referrers or bodies.
 
+app.use(morgan(":method :status :response-time ms"));
+
+// =====================================
+// Application Request Rate Limiting
+// =====================================
+
 app.use(
-  morgan(
-    ":method :status :response-time ms"
-  )
+  "/api/auth",
+
+  ApiRateLimit.authentication,
 );
+
+app.use(
+  "/api/health",
+
+  ApiRateLimit.health,
+);
+
+// =====================================
+// Vercel Database Initialization
+// =====================================
+
+if (process.env.VERCEL === "1") {
+  app.use(
+    "/api",
+
+    ensureDatabaseReady,
+  );
+}
 
 // =====================================
 // Better Auth Routes
@@ -92,7 +100,7 @@ app.use(
 app.all(
   "/api/auth/*splat",
 
-  toNodeHandler(auth)
+  toNodeHandler(auth),
 );
 
 // =====================================
@@ -107,7 +115,7 @@ app.all(
 app.use(
   "/api/payments",
 
-  gatewayPaymentRoutes
+  gatewayPaymentRoutes,
 );
 
 // =====================================
@@ -117,7 +125,7 @@ app.use(
 app.use(
   express.json({
     limit: "1mb",
-  })
+  }),
 );
 
 app.use(
@@ -125,16 +133,14 @@ app.use(
     extended: true,
 
     limit: "1mb",
-  })
+  }),
 );
 
 // =====================================
 // Cookie Parser
 // =====================================
 
-app.use(
-  cookieParser()
-);
+app.use(cookieParser());
 
 // =====================================
 // Root Route
@@ -144,8 +150,7 @@ app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
 
-    message:
-      "Welcome to EcoLoop API",
+    message: "Welcome to EcoLoop API",
 
     version: "1.0.0",
   });
@@ -158,7 +163,9 @@ app.get("/", (_req, res) => {
 app.use(
   "/api",
 
-  router
+  ApiRateLimit.general,
+
+  router,
 );
 
 // =====================================
