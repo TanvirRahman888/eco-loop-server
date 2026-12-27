@@ -1,5 +1,12 @@
 import { betterAuth } from "better-auth";
 
+import { APIError, createAuthMiddleware } from "better-auth/api";
+
+import {
+  PASSWORD_POLICY,
+  getPasswordPolicyErrors,
+} from "../utils/passwordPolicy.js";
+
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 
 import { jwt, admin } from "better-auth/plugins";
@@ -111,9 +118,9 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
 
-    minPasswordLength: 8,
+    minPasswordLength: PASSWORD_POLICY.MIN_LENGTH,
 
-    maxPasswordLength: 128,
+    maxPasswordLength: PASSWORD_POLICY.MAX_LENGTH,
 
     requireEmailVerification: false,
 
@@ -185,6 +192,38 @@ export const auth = betterAuth({
       },
     },
   },
+
+
+// =====================================
+// Authentication Request Hooks
+// =====================================
+
+hooks: {
+  before: createAuthMiddleware(
+    async (context) => {
+      if (
+        context.path !== "/sign-up/email"
+      ) {
+        return;
+      }
+
+      const errors =
+        getPasswordPolicyErrors(
+          context.body?.password,
+        );
+
+      if (errors.length > 0) {
+        throw new APIError(
+          "BAD_REQUEST",
+          {
+            message: errors.join(" "),
+          },
+        );
+      }
+    },
+  ),
+},
+
 
   // =====================================
   // Authentication Database Hooks
