@@ -201,16 +201,26 @@ export const auth = betterAuth({
 hooks: {
   before: createAuthMiddleware(
     async (context) => {
-      if (
-        context.path !== "/sign-up/email"
-      ) {
-        return;
+      let password: unknown;
+
+      switch (context.path) {
+        case "/sign-up/email":
+          password =
+            context.body?.password;
+          break;
+
+        case "/change-password":
+        case "/reset-password":
+          password =
+            context.body?.newPassword;
+          break;
+
+        default:
+          return;
       }
 
       const errors =
-        getPasswordPolicyErrors(
-          context.body?.password,
-        );
+        getPasswordPolicyErrors(password);
 
       if (errors.length > 0) {
         throw new APIError(
