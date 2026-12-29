@@ -5,63 +5,73 @@ import type {
 
 import AppError from "../utils/AppError.js";
 
+import catchAsync from "../utils/catchAsync.js";
+
+import {
+  UserLookupService,
+} from "../services/userLookup.service.js";
+
 // =====================================
 // Get Current Authenticated User
 // =====================================
 
-const getMe: RequestHandler = (
-  req,
-  res,
-  next
-): void => {
-  if (!req.user) {
-    next(
-      new AppError(
+const getMe = catchAsync(
+  async (req, res) => {
+    if (!req.user) {
+      throw new AppError(
         401,
-        "Authentication is required"
-      )
+        "Authentication is required",
+      );
+    }
+
+    const profile =
+      await UserLookupService.findUserById(
+        req.user.userId,
+      );
+
+    if (!profile) {
+      throw new AppError(
+        404,
+        "User profile not found",
+      );
+    }
+
+    res.setHeader(
+      "Cache-Control",
+      "private, no-store, max-age=0",
     );
 
-    return;
-  }
+    res.setHeader(
+      "Pragma",
+      "no-cache",
+    );
 
-  const {
-    userId,
-    email,
-    name,
-    role,
-    accountStatus,
-  } = req.user;
+    res.status(200).json({
+      success: true,
 
-  res.setHeader(
-    "Cache-Control",
-    "private, no-store, max-age=0"
-  );
+      message:
+        "User profile retrieved successfully",
 
-  res.setHeader(
-    "Pragma",
-    "no-cache"
-  );
+      data: {
+        userId: req.user.userId,
 
-  res.status(200).json({
-    success: true,
+        email: profile.email,
 
-    message:
-      "User profile retrieved successfully",
+        name: profile.name,
 
-    data: {
-      userId,
+        image: profile.image,
 
-      email,
+        phone: profile.phone,
 
-      name,
+        role: req.user.role,
 
-      role,
+        accountStatus:
+          req.user.accountStatus,
+      },
+    });
+  },
+);
 
-      accountStatus,
-    },
-  });
-};
 
 // =====================================
 // Customer Access Test

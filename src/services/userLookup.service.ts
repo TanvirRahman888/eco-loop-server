@@ -20,12 +20,15 @@ import AppError from "../utils/AppError.js";
 // Authentication User Document
 // =====================================
 
+
 interface IAuthUserDocument {
   _id: ObjectId | string;
 
   name: string;
 
   email: string;
+
+  image?: string | null;
 
   phone?: string | null;
 
@@ -35,6 +38,7 @@ interface IAuthUserDocument {
 
   accountStatus: string;
 }
+
 
 // =====================================
 // Safe User Lookup Result
@@ -46,6 +50,8 @@ export interface IUserLookupResult {
   name: string;
 
   email: string;
+
+  image: string | null;
 
   phone: string;
 
@@ -104,29 +110,68 @@ const isValidAccountStatus = (
   );
 };
 
+
 // =====================================
 // Resolve Optional Phone Number
 // =====================================
 
 const getUserPhone = (
-  user: IAuthUserDocument
+  user: IAuthUserDocument,
 ): string => {
+  // The canonical phone field takes
+  // precedence over legacy phoneNumber.
+
+  if (typeof user.phone === "string") {
+    return user.phone.trim();
+  }
+
+  if (user.phone === null) {
+    return "";
+  }
+
   if (
-    typeof user.phoneNumber === "string" &&
-    user.phoneNumber.trim() !== ""
+    typeof user.phoneNumber === "string"
   ) {
     return user.phoneNumber.trim();
   }
 
-  if (
-    typeof user.phone === "string" &&
-    user.phone.trim() !== ""
-  ) {
-    return user.phone.trim();
-  }
-
   return "";
 };
+
+// =====================================
+// Resolve Optional Profile Image
+// =====================================
+
+const getUserImage = (
+  user: IAuthUserDocument,
+): string | null => {
+  if (
+    typeof user.image !== "string" ||
+    !user.image.trim()
+  ) {
+    return null;
+  }
+
+  try {
+    const url = new URL(
+      user.image.trim(),
+    );
+
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+
+    return url.href;
+
+  } catch {
+    return null;
+  }
+};
+
 
 // =====================================
 // Find User By ID
@@ -143,20 +188,22 @@ const findUserById = async (
     },
     {
       projection: {
-        _id: 1,
+  _id: 1,
 
-        name: 1,
+  name: 1,
 
-        email: 1,
+  email: 1,
 
-        phone: 1,
+  image: 1,
 
-        phoneNumber: 1,
+  phone: 1,
 
-        role: 1,
+  phoneNumber: 1,
 
-        accountStatus: 1,
-      },
+  role: 1,
+
+  accountStatus: 1,
+},
     }
   );
 
@@ -177,18 +224,20 @@ const findUserById = async (
   }
 
   return {
-    userId: String(user._id),
+  userId: String(user._id),
 
-    name: user.name,
+  name: user.name,
 
-    email: user.email,
+  email: user.email,
 
-    phone: getUserPhone(user),
+  image: getUserImage(user),
 
-    role: user.role,
+  phone: getUserPhone(user),
 
-    accountStatus: user.accountStatus,
-  };
+  role: user.role,
+
+  accountStatus: user.accountStatus,
+};
 };
 
 // =====================================

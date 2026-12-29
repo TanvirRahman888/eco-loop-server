@@ -30,6 +30,10 @@ import { AuthAdminAccess } from "./authAdminAccess.js";
 
 import { validateSessionAccount } from "../utils/validateSessionAccount.js";
 
+import {
+  ProfilePolicy,
+} from "../utils/profilePolicy.js";
+
 // =====================================
 // Disabled Public Administrator Paths
 // =====================================
@@ -194,6 +198,7 @@ export const auth = betterAuth({
   },
 
 
+
 // =====================================
 // Authentication Request Hooks
 // =====================================
@@ -201,6 +206,33 @@ export const auth = betterAuth({
 hooks: {
   before: createAuthMiddleware(
     async (context) => {
+      // =================================
+      // Profile Field Validation
+      // =================================
+
+      if (
+        context.path === "/update-user" ||
+        context.path === "/sign-up/email"
+      ) {
+        const errors =
+          ProfilePolicy.getErrors(
+            context.body ?? {},
+          );
+
+        if (errors.length > 0) {
+          throw new APIError(
+            "BAD_REQUEST",
+            {
+              message: errors.join(" "),
+            },
+          );
+        }
+      }
+
+      // =================================
+      // Password Policy Validation
+      // =================================
+
       let password: unknown;
 
       switch (context.path) {
@@ -233,6 +265,7 @@ hooks: {
     },
   ),
 },
+
 
 
   // =====================================
