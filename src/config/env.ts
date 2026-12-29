@@ -43,6 +43,12 @@ interface EnvironmentConfig {
   sslcommerzStorePassword: string;
   sslcommerzIsLive: boolean;
   sslcommerzCallbackBaseUrl: string;
+
+    // Gemini AI
+  geminiEnabled: boolean;
+  geminiApiKey: string | null;
+  geminiModel: string;
+  geminiTimeoutMs: number;
 }
 
 // =====================================
@@ -217,11 +223,119 @@ const getAuthCookieSameSite = (): AuthCookieSameSite => {
   return value as AuthCookieSameSite;
 };
 
+
+// =====================================
+// Gemini Feature Configuration
+// =====================================
+
+const getGeminiEnabled = (): boolean => {
+  const value = (
+    process.env.GEMINI_ENABLED ?? "false"
+  )
+    .trim()
+    .toLowerCase();
+
+  if (value === "true") {
+    return true;
+  }
+
+  if (value === "false") {
+    return false;
+  }
+
+  throw new Error(
+    "GEMINI_ENABLED must be true or false",
+  );
+};
+
+// =====================================
+// Gemini API Key Validation
+// =====================================
+
+const getGeminiApiKey = (
+  enabled: boolean,
+): string | null => {
+  if (!enabled) {
+    return null;
+  }
+
+  const value = getRequiredEnv(
+    "GEMINI_API_KEY",
+  ).trim();
+
+  if (
+    value.length < 20 ||
+    /[\s]/.test(value) ||
+    /^(your_|replace_|example_|placeholder)/i.test(value)
+  ) {
+    throw new Error(
+      "Invalid GEMINI_API_KEY configuration",
+    );
+  }
+
+  return value;
+};
+
+// =====================================
+// Gemini Model Validation
+// =====================================
+
+const getGeminiModel = (): string => {
+  const value = (
+    process.env.GEMINI_MODEL ??
+    "gemini-3.5-flash-lite"
+  ).trim();
+
+  if (
+    !/^gemini-[a-zA-Z0-9.-]{1,100}$/.test(value)
+  ) {
+    throw new Error(
+      "Invalid GEMINI_MODEL configuration",
+    );
+  }
+
+  return value;
+};
+
+// =====================================
+// Gemini Request Timeout Validation
+// =====================================
+
+const getGeminiTimeoutMs = (): number => {
+  const value = (
+    process.env.GEMINI_TIMEOUT_MS ??
+    "15000"
+  ).trim();
+
+  if (!/^\d+$/.test(value)) {
+    throw new Error(
+      "Invalid GEMINI_TIMEOUT_MS configuration",
+    );
+  }
+
+  const timeout = Number(value);
+
+  if (
+    !Number.isSafeInteger(timeout) ||
+    timeout < 1000 ||
+    timeout > 60000
+  ) {
+    throw new Error(
+      "GEMINI_TIMEOUT_MS must be between 1000 and 60000",
+    );
+  }
+
+  return timeout;
+};
+
+
 // =====================================
 // Runtime Configuration
 // =====================================
 
 const nodeEnv = getNodeEnvironment();
+
+const geminiEnabled = getGeminiEnabled();
 
 const config: EnvironmentConfig = {
   port: getPort(),
@@ -258,6 +372,17 @@ const config: EnvironmentConfig = {
   sslcommerzIsLive: getBooleanEnv("SSLCOMMERZ_IS_LIVE"),
 
   sslcommerzCallbackBaseUrl: getUrlEnv("SSLCOMMERZ_CALLBACK_BASE_URL"),
+
+    // Gemini AI
+  geminiEnabled,
+
+  geminiApiKey: getGeminiApiKey(
+    geminiEnabled,
+  ),
+
+  geminiModel: getGeminiModel(),
+
+  geminiTimeoutMs: getGeminiTimeoutMs(),
 };
 
 // =====================================

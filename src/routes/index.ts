@@ -58,6 +58,8 @@ import {
   adminOperatorManagementRoutes,
 } from "./userManagement.routes.js";
 
+import customerAIRoutes from "./ai.routes.js";
+
 const router = Router();
 
 // =====================================
@@ -302,6 +304,16 @@ router.use(
   "/admin/operators",
 
   adminOperatorManagementRoutes
+);
+
+// =====================================
+// Customer AI Assistant Routes
+// =====================================
+
+router.use(
+  "/customer/ai",
+
+  customerAIRoutes,
 );
 
 // =====================================
